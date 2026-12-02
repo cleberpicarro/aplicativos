@@ -89,7 +89,7 @@ export async function copyFollowers(db: Db, fromCardId: string, toCardId: string
 
 /* ---------- e-mail com o log ---------- */
 
-interface Ev { id: string; type: string; before: any; after: any; at: string; actor_name: string | null; via_name: string | null }
+interface Ev { id: string; type: string; before: any; after: any; at: string; at_raw?: string; actor_name: string | null; via_name: string | null }
 
 const df = (v: string | null | undefined) => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : 'sem prazo');
 const cut = (s: string) => (s.length > 220 ? `${s.slice(0, 220)}…` : s);
@@ -147,7 +147,28 @@ export function describeEvent(e: { type: string; before: any; after: any }): str
 
 // Quem deixa de seguir pelo link do e-mail não tem conta: aparece o próprio e-mail.
 const who = (e: Ev) => e.actor_name ?? (e.type === 'follower_removed' && e.before?.email ? e.before.email : 'Sistema');
-const line = (e: Ev) => `• ${e.at} · ${who(e)}${e.via_name ? ` (por ${e.via_name}, substituto)` : ''} ${describeEvent(e)}`;
+const line = (e: Ev, text: string) => `• ${e.at} · ${who(e)}${e.via_name ? ` (por ${e.via_name}, substituto)` : ''} ${text}`;
+
+/**
+ * Item 124: no e-mail (que pode ir para fora da empresa), comentário sempre com o texto de agora: o editado aparece
+ * já corrigido e o excluído sem texto nenhum. O texto antigo fica só no log da tela, que só a auditoria vê.
+ */
+interface Cm { id: string; at: string; body: string; deleted: boolean }
+export function mailDescribe(e: Ev & { at_raw?: string }, comments: Cm[]): string {
+  if (!e.type.startsWith('comment_')) return describeEvent(e);
+  const ref = e.after?.commentId as string | undefined;
+  const cm = ref ? comments.find((c) => c.id === ref) : e.type === 'comment_added' ? comments.find((c) => c.at === e.at_raw) : undefined;
+  if (!cm) return e.type === 'comment_added' ? describeEvent(e) : 'mexeu num comentário';
+  const text = cm.deleted ? '' : `: “${cut(cm.body)}”`;
+  switch (e.type) {
+    case 'comment_added': return cm.deleted ? 'comentou (comentário excluído depois)' : `comentou${text}`;
+    case 'comment_edited': return cm.deleted ? 'editou um comentário (excluído depois)' : `editou um comentário${text}`;
+    case 'comment_deleted': return 'excluiu um comentário';
+    case 'comment_done': return `marcou um comentário como concluído${text}`;
+    case 'comment_undone': return `reabriu um comentário${text}`;
+    default: return describeEvent(e);
+  }
+}
 
 /**
  * Item 81: um e-mail por seguidor e tarefa quando o log tem novidades e ficou 5 minutos sem nenhuma nova.
@@ -166,32 +187,37 @@ export async function runFollowerMail(db: Db, now: Date = new Date()) {
     [now.toISOString(), QUIET_MINUTES],
   );
   const logs = new Map<string, Ev[]>();
+  const cms = new Map<string, Cm[]>();
   let sent = 0;
   for (const p of pending) {
     if (!p.is_private) {
       if (!logs.has(p.card_id)) {
         logs.set(p.card_id, await many<Ev>(
           db,
-          `SELECT e.id, e.type, e.before, e.after, to_char(e.created_at AT TIME ZONE $2, 'DD/MM/YYYY HH24:MI') AS at,
+          `SELECT e.id, e.type, e.before, e.after, to_char(e.created_at AT TIME ZONE $2, 'DD/MM/YYYY HH24:MI') AS at, e.created_at::text AS at_raw,
                   u.name AS actor_name, v.name AS via_name
              FROM card_events e LEFT JOIN users u ON u.id = e.actor_id LEFT JOIN users v ON v.id = e.via_user_id
             WHERE e.card_id = $1 AND e.id <= $3 ORDER BY e.created_at, e.id`,
           [p.card_id, config.timezone, p.max_id],
         ));
       }
+      if (!cms.has(p.card_id)) {
+        cms.set(p.card_id, (await many(db, 'SELECT id, created_at::text AS at, body, deleted_at IS NOT NULL AS deleted FROM comments WHERE card_id = $1', [p.card_id])) as Cm[]);
+      }
+      const say = (e: Ev) => line(e, mailDescribe(e, cms.get(p.card_id)!));
       const log = logs.get(p.card_id)!;
       const fresh = log.filter((e) => BigInt(e.id) > BigInt(p.last_event_id));
-      const subject = `[${p.code}] ${fresh.length === 1 ? describeEvent(fresh[0]).split(':')[0] : `${fresh.length} novidades`}: ${p.title}`;
+      const subject = `[${p.code}] ${fresh.length === 1 ? mailDescribe(fresh[0], cms.get(p.card_id)!).split(':')[0] : `${fresh.length} novidades`}: ${p.title}`;
       const body = [
         'Olá.',
         '',
         `Novidades na tarefa ${p.code} · ${p.title} (com ${p.owner_name}):`,
         '',
-        ...fresh.map(line),
+        ...fresh.map(say),
         '',
         'Log completo da tarefa:',
         '',
-        ...log.map(line),
+        ...log.map(say),
         '',
         'Você recebe este e-mail porque foi incluído(a) como seguidor(a) desta tarefa no SyncTasks.',
         `Parar de seguir: ${config.appUrl}/seguir/sair?t=${p.token}`,

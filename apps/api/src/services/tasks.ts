@@ -454,13 +454,13 @@ export async function deleteChecklistItem(db: Db, actor: Actor, cardId: string, 
 /* ---------- comentários (dono e delegador; não editáveis) ---------- */
 
 export async function addComment(db: Db, actor: Actor, cardId: string, body: string) {
-  const { row, role } = await loadCard(db, actor, cardId);
+  const { row, role } = await loadCard(db, actor, cardId, { lock: true });
   if (role === 'auditor') throw forbidden('Só quem tem a tarefa ou quem a delegou pode comentar.');
   if (row.archived_at) throw conflict('Tarefa arquivada não recebe comentários.');
   const b = body.trim();
   if (!b) throw badRequest('Escreva o comentário.');
   const c = await one(db, 'INSERT INTO comments (card_id, author_id, body) VALUES ($1, $2, $3) RETURNING id, body, created_at', [cardId, actor.id, b]);
-  await logEvent(db, cardId, actor.id, 'comment_added', undefined, { body: b });
+  await logEvent(db, cardId, actor.id, 'comment_added', undefined, { body: b, commentId: c.id });
   return c;
 }
 
@@ -468,7 +468,7 @@ export async function addComment(db: Db, actor: Actor, cardId: string, body: str
 
 /** Quem tem a tarefa ou quem a delegou, com a tarefa aberta (não arquivada); devolve o comentário travado. */
 async function commentFor(db: Db, actor: Actor, cardId: string, commentId: string) {
-  const { row, role } = await loadCard(db, actor, cardId);
+  const { row, role } = await loadCard(db, actor, cardId, { lock: true });
   if (role === 'auditor') throw forbidden('Só quem tem a tarefa ou quem a delegou mexe nos comentários.');
   if (row.archived_at) throw conflict('Tarefa arquivada não muda mais.');
   const cm = await one(db, 'SELECT * FROM comments WHERE id = $1 AND card_id = $2 FOR UPDATE', [commentId, cardId]);
@@ -492,7 +492,7 @@ export async function editComment(db: Db, actor: Actor, cardId: string, commentI
   if (cm.kind === 'reopen' && b.length < 3) throw badRequest('Explique o motivo da reabertura.');
   if (b === cm.body) return { ok: true };
   await db.query('UPDATE comments SET body = $2, edited_at = now() WHERE id = $1', [commentId, b]);
-  await logEvent(db, cardId, actor.id, 'comment_edited', { body: cm.body }, { body: b });
+  await logEvent(db, cardId, actor.id, 'comment_edited', { body: cm.body }, { body: b, commentId });
   return { ok: true };
 }
 
@@ -501,8 +501,9 @@ export async function deleteComment(db: Db, actor: Actor, cardId: string, commen
   ownComment(actor, cm);
   if (cm.kind === 'reopen') throw conflict('O motivo da reabertura é obrigatório e não pode ser excluído. Você pode corrigir o texto.');
   if (cm.kind === 'returned') throw conflict('A justificativa da devolução não pode ser excluída.');
-  await db.query('UPDATE comments SET deleted_at = now(), deleted_by = $2 WHERE id = $1', [commentId, actor.id]);
-  await logEvent(db, cardId, actor.id, 'comment_deleted', { body: cm.body });
+  // deleted_by/done_by: quem de fato agiu (na substituição, o substituto).
+  await db.query('UPDATE comments SET deleted_at = now(), deleted_by = $2 WHERE id = $1', [commentId, actor.sub?.id ?? actor.id]);
+  await logEvent(db, cardId, actor.id, 'comment_deleted', { body: cm.body }, { commentId });
   return { ok: true };
 }
 
@@ -510,9 +511,9 @@ export async function deleteComment(db: Db, actor: Actor, cardId: string, commen
 export async function setCommentDone(db: Db, actor: Actor, cardId: string, commentId: string, done: boolean) {
   const cm = await commentFor(db, actor, cardId, commentId);
   if (!!cm.done_at === done) return { ok: true };
-  if (done) await db.query('UPDATE comments SET done_at = now(), done_by = $2 WHERE id = $1', [commentId, actor.id]);
+  if (done) await db.query('UPDATE comments SET done_at = now(), done_by = $2 WHERE id = $1', [commentId, actor.sub?.id ?? actor.id]);
   else await db.query('UPDATE comments SET done_at = NULL, done_by = NULL WHERE id = $1', [commentId]);
-  await logEvent(db, cardId, actor.id, done ? 'comment_done' : 'comment_undone', undefined, { body: cm.body });
+  await logEvent(db, cardId, actor.id, done ? 'comment_done' : 'comment_undone', undefined, { body: cm.body, commentId });
   return { ok: true };
 }
 

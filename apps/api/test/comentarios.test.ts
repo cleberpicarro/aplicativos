@@ -5,6 +5,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { setup, api, newTask, delegateTask, acceptTask, type Ctx } from './helpers.js';
+import { runFollowerMail } from '../src/services/followers.js';
+import { tx } from '../src/lib/db.js';
 
 let ctx: Ctx;
 let call: ReturnType<typeof api>;
@@ -42,7 +44,7 @@ describe('editar comentário (item 124)', () => {
     expect((await comments('func', d.cardId)).find((x) => x.id === d.mine).canEdit).toBe(true);
     const ev = (await events(d.cardId)).find((e) => e.type === 'comment_edited');
     expect(ev.before).toEqual({ body: 'Combinado, jullho' });
-    expect(ev.after).toEqual({ body: 'Combinado, julho' });
+    expect(ev.after).toMatchObject({ body: 'Combinado, julho' });
     // mesmo texto: nada muda e nada vai para o log
     expect((await call('func', 'PATCH', url(d.cardId, d.mine), { body: 'Combinado, julho' })).status).toBe(200);
     expect((await events(d.cardId)).filter((e) => e.type === 'comment_edited')).toHaveLength(1);
@@ -154,5 +156,40 @@ describe('substituto e comentários (item 124 com o item 72)', () => {
     expect((await call('gest', 'PATCH', url(t.id, viaSub), { body: 'x' })).status).toBe(403);
     expect((await call('gest', 'DELETE', url(t.id, viaSub))).status).toBe(403);
     expect(await como('DELETE', url(t.id, viaSub))).toBe(200);
+  });
+});
+
+describe('seguidores e comentários (item 124 com o item 81)', () => {
+  it('o e-mail mostra o texto de agora: editado já corrigido, excluído sem texto nenhum', async () => {
+    const t = await newTask(ctx, 'gest', 'Com seguidor');
+    const to = 'ana.souza@nerus.com.br';
+    expect((await call('gest', 'POST', `/api/cards/${t.id}/followers`, { email: to })).status).toBe(200);
+    const a = (await call('gest', 'POST', `/api/cards/${t.id}/comments`, { body: 'senha123 por engano' })).body.id;
+    const b = (await call('gest', 'POST', `/api/cards/${t.id}/comments`, { body: 'Reunião às 10h' })).body.id;
+    await call('gest', 'DELETE', url(t.id, a));
+    await call('gest', 'PATCH', url(t.id, b), { body: 'Reunião às 11h' });
+    await call('gest', 'POST', url(t.id, b, '/done'), { done: true });
+    await tx(ctx.pool, (db) => runFollowerMail(db, new Date(Date.now() + 10 * 60_000)));
+    const rows = (await ctx.pool.query('SELECT subject, body FROM email_outbox WHERE to_email = $1', [to])).rows;
+    expect(rows).toHaveLength(1);
+    const all = rows[0].subject + rows[0].body;
+    expect(all).not.toContain('senha123');
+    expect(all).not.toContain('10h');
+    expect(all).toContain('comentou (comentário excluído depois)');
+    expect(all).toContain('excluiu um comentário');
+    expect(all).toContain('editou um comentário: “Reunião às 11h”');
+    expect(all).toContain('marcou um comentário como concluído: “Reunião às 11h”');
+    // na tela da auditoria o log continua completo
+    expect(JSON.stringify(await events(t.id))).toContain('senha123');
+  });
+
+  it('o substituto aparece como quem excluiu ou concluiu', async () => {
+    const t = await newTask(ctx, 'gest', 'Comum do gestor');
+    await call('gest', 'POST', '/api/substitution', { substituteId: ctx.users.gest2.id, shareCommon: true });
+    const h = { cookie: ctx.users.gest2.cookie, 'x-synctasks': '1', 'x-synctasks-como': ctx.users.gest.id };
+    const cm = (await call('gest', 'POST', `/api/cards/${t.id}/comments`, { body: 'Nota' })).body.id;
+    await ctx.app.inject({ method: 'POST', url: url(t.id, cm, '/done'), headers: h, payload: { done: true } });
+    const c = (await comments('gest', t.id)).find((x) => x.id === cm);
+    expect(c.doneByName).toBe('Gest2 Teste');
   });
 });
