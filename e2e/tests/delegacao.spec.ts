@@ -27,7 +27,7 @@ async function aceitarDaCaixa(page: Page, titulo: string) {
 
 async function concluir(page: Page, codigo: string) {
   const dlg = await abrirTarefa(page, codigo);
-  await dlg.getByRole('button', { name: 'Concluir' }).click();
+  await dlg.getByRole('button', { name: 'Concluir', exact: true }).click();
   await aviso(page, /foi avisado\(a\) para dar o ciente/);
   await dlg.getByRole('button', { name: 'Fechar' }).click();
 }

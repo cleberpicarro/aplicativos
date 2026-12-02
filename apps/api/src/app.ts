@@ -63,6 +63,7 @@ const SUBSTITUTE_ROUTES = new Set([
   'POST /api/cards/:id/move', 'POST /api/cards/:id/complete', 'POST /api/cards/:id/uncomplete', 'POST /api/cards/:id/archive', 'POST /api/cards/:id/unarchive', 'POST /api/cards/:id/discard',
   'POST /api/cards/bulk', 'POST /api/cards/:id/priority',
   'POST /api/cards/:id/checklist', 'PATCH /api/cards/:id/checklist/:itemId', 'DELETE /api/cards/:id/checklist/:itemId', 'POST /api/cards/:id/comments',
+  'PATCH /api/cards/:id/comments/:commentId', 'DELETE /api/cards/:id/comments/:commentId', 'POST /api/cards/:id/comments/:commentId/done',
   'POST /api/cards/:id/delegate', 'GET /api/inbox', 'POST /api/cards/:id/accept', 'POST /api/cards/:id/accept-delegate', 'POST /api/inbox/discard',
   'POST /api/inbox/restore', 'POST /api/cards/:id/decline', 'GET /api/cards/:id/transfer-targets', 'POST /api/cards/:id/transfer',
   'POST /api/delegations/:id/ack', 'POST /api/delegations/:id/reopen', 'POST /api/delegations/:id/cancel', 'POST /api/delegations/:id/undo-cancel', 'POST /api/delegations/:id/resume',
@@ -365,6 +366,21 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
     const { id } = z.object({ id: uuid }).parse(req.params);
     const { body } = z.object({ body: z.string().max(5000) }).parse(req.body);
     return inTx(req, (db) => tasks.addComment(db, need(req), id, body));
+  });
+  // Item 124: editar e excluir (só o autor; nada se apaga de verdade) e concluir (quem pode comentar).
+  app.patch('/api/cards/:id/comments/:commentId', async (req) => {
+    const { id, commentId } = z.object({ id: uuid, commentId: uuid }).parse(req.params);
+    const { body } = z.object({ body: z.string().max(5000) }).parse(req.body);
+    return inTx(req, (db) => tasks.editComment(db, need(req), id, commentId, body));
+  });
+  app.delete('/api/cards/:id/comments/:commentId', async (req) => {
+    const { id, commentId } = z.object({ id: uuid, commentId: uuid }).parse(req.params);
+    return inTx(req, (db) => tasks.deleteComment(db, need(req), id, commentId));
+  });
+  app.post('/api/cards/:id/comments/:commentId/done', async (req) => {
+    const { id, commentId } = z.object({ id: uuid, commentId: uuid }).parse(req.params);
+    const { done } = z.object({ done: z.boolean() }).parse(req.body);
+    return inTx(req, (db) => tasks.setCommentDone(db, need(req), id, commentId, done));
   });
   app.get('/api/cards/:id/events', async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params);

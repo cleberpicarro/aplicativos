@@ -209,8 +209,10 @@ export async function cardDetail(db: Db, actor: Actor, cardId: string) {
   const checklist = await many(db, `SELECT id, text, done, position FROM checklist_items WHERE card_id = $1 ORDER BY position`, [cardId]);
   const comments = await many(
     db,
-    `SELECT cm.id, cm.body, cm.created_at, u.id AS author_id, u.name AS author_name, v.name AS via_name
+    `SELECT cm.id, cm.body, cm.created_at, cm.kind, cm.via_user_id, cm.edited_at, cm.deleted_at, cm.done_at,
+            u.id AS author_id, u.name AS author_name, v.name AS via_name, xd.name AS deleted_by_name, xo.name AS done_by_name
        FROM comments cm JOIN users u ON u.id = cm.author_id LEFT JOIN users v ON v.id = cm.via_user_id
+       LEFT JOIN users xd ON xd.id = cm.deleted_by LEFT JOIN users xo ON xo.id = cm.done_by
       WHERE cm.card_id = $1 ORDER BY cm.created_at`,
     [cardId],
   );
@@ -252,7 +254,29 @@ export async function cardDetail(db: Db, actor: Actor, cardId: string) {
     // Item 85: a posição da tarefa na fase é a prioridade dela.
     priority: role === 'owner' ? await priorityOf(db, actor, row) : null,
     checklistItems: checklist,
-    comments: comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, authorId: c.author_id, authorName: c.author_name, viaName: c.via_name ?? null })),
+    comments: comments.map((c) => {
+      // Item 124: o texto do comentário excluído não vai para a tela (fica no banco e no log, que só a auditoria vê).
+      const deleted = !!c.deleted_at;
+      const mine = c.author_id === actor.id && (c.via_user_id ?? null) === (actor.sub?.id ?? null);
+      const open = role !== 'auditor' && !row.archived_at && !deleted;
+      return {
+        id: c.id,
+        body: deleted ? '' : c.body,
+        createdAt: c.created_at,
+        authorId: c.author_id,
+        authorName: c.author_name,
+        viaName: c.via_name ?? null,
+        kind: c.kind as 'note' | 'reopen' | 'returned',
+        editedAt: deleted ? null : c.edited_at ?? null,
+        deletedAt: c.deleted_at ?? null,
+        deletedByName: deleted ? c.deleted_by_name ?? null : null,
+        doneAt: deleted ? null : c.done_at ?? null,
+        doneByName: deleted ? null : c.done_by_name ?? null,
+        canEdit: open && mine && c.kind !== 'returned',
+        canDelete: open && mine && c.kind === 'note',
+        canDone: open,
+      };
+    }),
   };
 }
 

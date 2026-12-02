@@ -226,7 +226,7 @@ Só o administrador:
 - **RN-07** Toda tarefa tem **um único detentor**.
 - **RN-08** Uma **tarefa privada** nunca aparece para superiores, nem nos contadores de tarefas próprias. Uma tarefa que **tem ou teve delegação** (recebida, ou delegada para alguém, menos a delegação cancelada) **não pode** ser privada (item 43): a opção some e o servidor recusa. Ao delegar uma tarefa privada, ela passa a ser visível, com aviso antes de confirmar e registro no log.
 - **RN-09** O **checklist** é uma lista de itens com texto e marcação. Mostra o progresso (por exemplo, 3/5) no cartão e na tela Tarefas delegadas. Quem edita o checklist é o detentor.
-- **RN-10** Comentários são permitidos ao detentor e, em tarefas delegadas, ao delegador. Comentários não podem ser editados nem apagados, porque fazem parte do log.
+- **RN-10** Comentários são permitidos ao detentor e, em tarefas delegadas, ao delegador. (Item 124) Quem escreveu pode **editar** e **excluir** o próprio comentário enquanto a tarefa não estiver arquivada; o comentário editado mostra “editado” e o excluído vira “Comentário excluído por Fulano”. Nada se apaga de verdade: o texto anterior (ou o excluído) fica no log. O motivo do Reabrir pode ser corrigido, mas não excluído; a justificativa da devolução (Retomar) não se edita nem se exclui. Detentor e delegador podem **marcar qualquer comentário como concluído** (e reabrir), o que não muda a tarefa; os concluídos ficam recolhidos. O admin não altera comentário de ninguém; o substituto só altera o que ele mesmo escreveu.
 - **RN-11** Uma tarefa é ordenada dentro da fase por posição fracionária, para que reordenar não exija regravar as demais.
 - **RN-12** O botão **Concluir** marca a tarefa como feita. Em tarefa própria, a tarefa simplesmente fica concluída. Em tarefa delegada, ela passa a **aguardar o ciente** do delegador (seção 9).
 - **RN-13** Uma tarefa concluída e ainda sem ciente pode ser desmarcada pelo detentor. Ela volta a "em andamento".
@@ -394,7 +394,7 @@ stateDiagram-v2
 | Criação e edição | criada; título alterado; descrição alterada; prazo alterado; privacidade alterada |
 | Organização | movida de fase ou quadro; aceita (destino) |
 | Checklist | item adicionado, editado, removido, marcado, desmarcado |
-| Comentários | comentário adicionado |
+| Comentários | comentário adicionado, editado (antes e depois), excluído (com o texto), concluído e reaberto (item 124) |
 | Delegação | delegada (para quem, prazo sugerido); devolvida (justificativa); concluída; conclusão desfeita; ciente dado; reaberta (motivo); cancelada; redelegada |
 | Transferência | transferida (de, para) |
 | Estrutura | gestão transferida (delegador antigo → novo) |
@@ -766,6 +766,7 @@ REST com JSON, sob `/api`. A autenticação usa cookie httpOnly de sessão. Toda
 | `POST /cards/:id/complete` · `POST /cards/:id/uncomplete` | concluir e desfazer |
 | `POST/PATCH/DELETE /cards/:id/checklist[/:itemId]` | checklist |
 | `GET/POST /cards/:id/comments` | comentários |
+| `PATCH/DELETE /cards/:id/comments/:commentId`, `POST /cards/:id/comments/:commentId/done` | editar, excluir e concluir comentário (item 124) |
 | `POST /cards/:id/delegate` | delegar `{toUserId, suggestedDue?, note?, noPass?}` |
 | `GET /inbox` · `POST /cards/:id/accept` `{listId}` · `POST /cards/:id/decline` `{reason}` | caixa de entrada |
 | `POST /cards/:id/accept-delegate` `{listId, toUserId, suggestedDue?, note?, noPass?}` · `POST /inbox/discard` `{ids}` · `POST /inbox/restore` `{ids}` | item 50: delegar direto da caixa e descartar (com desfazer) |

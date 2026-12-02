@@ -222,7 +222,7 @@ test.describe('meus quadros', () => {
     await dlg.getByLabel('Quantos dias').fill('3');
     await dlg.getByLabel('Quantos dias').press('Enter');
     await aviso(page, /a cada 3 dias/);
-    await dlg.getByRole('button', { name: 'Concluir' }).click();
+    await dlg.getByRole('button', { name: 'Concluir', exact: true }).click();
     await aviso(page, 'Tarefa concluída. A próxima repetição já está no quadro.');
     await page.keyboard.press('Escape');
     const cartoes = page.locator('article.kc', { hasText: titulo });

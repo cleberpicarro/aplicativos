@@ -301,11 +301,15 @@ export async function exportUser(db: Db, userId: string) {
   const checklist = ids.length ? await many(db, 'SELECT card_id, text, done FROM checklist_items WHERE card_id = ANY($1) ORDER BY position', [ids]) : [];
   const comments = await many(
     db,
-    `SELECT cm.card_id, c.num, c.title, cm.body, cm.created_at, (cm.author_id = $1) AS mine, a.name AS author
+    `SELECT cm.card_id, c.num, c.title, cm.body, cm.created_at, cm.edited_at, cm.deleted_at, cm.done_at, (cm.author_id = $1) AS mine, a.name AS author
        FROM comments cm JOIN cards c ON c.id = cm.card_id JOIN users a ON a.id = cm.author_id
-      WHERE cm.author_id = $1 OR c.owner_id = $1 ORDER BY cm.created_at`,
+      WHERE (cm.author_id = $1 OR c.owner_id = $1) AND (cm.deleted_at IS NULL OR cm.author_id = $1) ORDER BY cm.created_at`, // item 124: excluído só o que ela escreveu
     [userId],
   );
+  const commentOut = (m: any) => ({
+    author: m.author, body: m.body, at: m.created_at,
+    ...(m.edited_at ? { editedAt: m.edited_at } : {}), ...(m.deleted_at ? { deletedAt: m.deleted_at } : {}), ...(m.done_at ? { doneAt: m.done_at } : {}),
+  });
   return {
     exportedAt: new Date().toISOString(),
     person: { name: u.name, email: u.email, roleTitle: u.role_title, level: u.level === null ? null : LEVEL_TITLES[u.level], admin: u.is_admin, active: u.active, createdAt: u.created_at, anonymizedAt: u.anonymized_at },
@@ -314,9 +318,9 @@ export async function exportUser(db: Db, userId: string) {
       completedAt: c.completed_at, archivedAt: c.archived_at, createdAt: c.created_at,
       board: c.board ?? null, list: c.list ?? (c.board ? null : 'Caixa de entrada'),
       checklist: checklist.filter((i) => i.card_id === c.id).map((i) => ({ text: i.text, done: i.done })),
-      comments: comments.filter((m) => m.card_id === c.id).map((m) => ({ author: m.author, body: m.body, at: m.created_at })),
+      comments: comments.filter((m) => m.card_id === c.id).map(commentOut),
     })),
-    commentsElsewhere: comments.filter((m) => m.mine && !ids.includes(m.card_id)).map((m) => ({ task: `#${m.num} ${m.title}`, body: m.body, at: m.created_at })),
+    commentsElsewhere: comments.filter((m) => m.mine && !ids.includes(m.card_id)).map((m) => ({ task: `#${m.num} ${m.title}`, ...commentOut(m) })),
   };
 }
 

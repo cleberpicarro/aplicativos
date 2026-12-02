@@ -153,7 +153,12 @@ export interface CardDetail {
   canSeeLog: boolean;
   board: null | { id: string; name: string; lists: { id: string; name: string }[] };
   checklistItems: { id: string; text: string; done: boolean }[];
-  comments: { id: string; body: string; createdAt: string; authorId: string; authorName: string; viaName: string | null }[];
+  comments: {
+    id: string; body: string; createdAt: string; authorId: string; authorName: string; viaName: string | null;
+    /** Item 124. */
+    kind: 'note' | 'reopen' | 'returned'; editedAt: string | null; deletedAt: string | null; deletedByName: string | null;
+    doneAt: string | null; doneByName: string | null; canEdit: boolean; canDelete: boolean; canDone: boolean;
+  }[];
   /** Item 79: quem criou a tarefa de origem e quando ela foi delegada por último (só chega com a tarefa completa). */
   origin?: { creatorId: string; creatorName: string; createdAt: string; delegatedAt: string | null };
   /** Item 81: e-mails que seguem a tarefa. */

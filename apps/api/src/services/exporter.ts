@@ -59,8 +59,9 @@ export async function exportAll(db: Db, actor: Actor) {
   const checklist = await many(db, 'SELECT card_id, text, done, position FROM checklist_items WHERE card_id = ANY($1) ORDER BY position', [ids]);
   const comments = await many(
     db,
-    `SELECT cm.id, cm.card_id, cm.body, cm.created_at, u.name AS author_name
-       FROM comments cm JOIN users u ON u.id = cm.author_id WHERE cm.card_id = ANY($1) ORDER BY cm.created_at`,
+    `SELECT cm.id, cm.card_id, cm.body, cm.created_at, cm.edited_at, cm.done_at, u.name AS author_name
+       FROM comments cm JOIN users u ON u.id = cm.author_id
+      WHERE cm.card_id = ANY($1) AND cm.deleted_at IS NULL ORDER BY cm.created_at`, // item 124: excluídos ficam de fora
     [ids],
   );
 
@@ -97,7 +98,7 @@ export async function exportAll(db: Db, actor: Actor) {
     }),
     actions: comments
       .filter((m) => cardIds.has(m.card_id))
-      .map((m) => ({ id: m.id, type: 'commentCard', date: iso(m.created_at), data: { text: m.body, card: { id: m.card_id } }, memberCreator: { fullName: m.author_name } })),
+      .map((m) => ({ id: m.id, type: 'commentCard', date: iso(m.created_at), data: { text: m.body, card: { id: m.card_id }, ...(m.edited_at || m.done_at ? { synctasks: { ...(m.edited_at ? { editadoEm: iso(m.edited_at) } : {}), ...(m.done_at ? { concluidoEm: iso(m.done_at) } : {}) } } : {}) }, memberCreator: { fullName: m.author_name } })),
     members: [] as unknown[],
   });
 

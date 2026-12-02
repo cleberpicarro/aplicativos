@@ -98,7 +98,7 @@ test.describe('descartar tarefa do quadro (item 82)', () => {
     await irPara(page, 'Tarefas');
     await expect(card).toBeVisible();
     dlg = await abrirTarefa(page, id);
-    await dlg.getByRole('button', { name: 'Concluir' }).click();
+    await dlg.getByRole('button', { name: 'Concluir', exact: true }).click();
     await expect(dlg.getByRole('button', { name: 'Descartar', exact: true })).toHaveCount(0);
     await expect(dlg.getByRole('button', { name: 'Arquivar' })).toBeVisible();
   });
