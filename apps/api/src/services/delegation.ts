@@ -214,7 +214,7 @@ export async function reopen(db: Db, actor: Actor, delegationId: string, comment
   if (c.length < 3) throw badRequest('Explique o motivo da reabertura.');
   await db.query(`UPDATE delegations SET status = 'IN_PROGRESS', reopened = true, updated_at = now() WHERE id = $1`, [d.id]);
   await db.query('UPDATE cards SET completed_at = NULL, updated_at = now() WHERE id = $1', [card.id]);
-  await db.query('INSERT INTO comments (card_id, author_id, body) VALUES ($1, $2, $3)', [card.id, actor.id, c]);
+  await db.query(`INSERT INTO comments (card_id, author_id, body, kind) VALUES ($1, $2, $3, 'reopen')`, [card.id, actor.id, c]);
   await logEvent(db, card.id, actor.id, 'reopened', undefined, { reason: c });
   await settleNotices(db, actor.id, card.id);
   await notify(db, card.owner_id, 'reopened', `${first(actor.name)} reabriu a tarefa: ${c}`, cardRef(card));
@@ -276,7 +276,7 @@ export async function resume(db: Db, actor: Actor, delegationId: string) {
   if (inbox) await db.query('UPDATE cards SET list_id = NULL, completed_at = NULL, updated_at = now() WHERE id = $1', [parent.id]);
   const owner = await one(db, 'SELECT name FROM users WHERE id = $1', [card.owner_id]);
   const body = `Devolvida por ${owner.name}: “${d.decline_reason ?? ''}”`;
-  await db.query('INSERT INTO comments (card_id, author_id, body) VALUES ($1, $2, $3)', [parent.id, actor.id, body]);
+  await db.query(`INSERT INTO comments (card_id, author_id, body, kind) VALUES ($1, $2, $3, 'returned')`, [parent.id, actor.id, body]);
   await logEvent(db, card.id, actor.id, 'resumed');
   await settleNotices(db, actor.id, card.id);
   await cascadeCancel(db, actor, card.id);

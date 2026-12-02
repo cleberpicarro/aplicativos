@@ -115,6 +115,10 @@ export function describeEvent(e: { type: string; before: any; after: any }): str
     case 'checklist_unchecked': return t('desmarcou item do checklist', `“${a.text}”`);
     case 'checklist_removed': return t('removeu item do checklist', `“${b.text}”`);
     case 'comment_added': return t('comentou', `“${cut(a.body)}”`);
+    case 'comment_edited': return t('editou um comentário', `“${cut(b.body)}” → “${cut(a.body)}”`);
+    case 'comment_deleted': return t('excluiu um comentário', `“${cut(b.body)}”`);
+    case 'comment_done': return t('marcou um comentário como concluído', `“${cut(a.body)}”`);
+    case 'comment_undone': return t('reabriu um comentário', `“${cut(a.body)}”`);
     case 'delegated': return t(`delegou para ${a.to}`, `prazo sugerido ${df(a.suggestedDue)}`);
     case 'delegated_down': return t(`delegou para baixo: ${a.to}`);
     case 'declined': return t('devolveu a tarefa', `“${a.reason}”`);

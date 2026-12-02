@@ -525,22 +525,54 @@ function ChecklistText({ cardId, id, text, editable }: { cardId: string; id: str
 function Comments({ cardId, comments, canPost }: { cardId: string; comments: CardDetail['comments']; canPost: boolean }) {
   const { run, busy, error } = useAction();
   const [body, setBody] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<CardDetail['comments'][number] | null>(null);
+  const [showDone, setShowDone] = useState(false);
   const send = async (e: FormEvent) => {
     e.preventDefault();
     if (!body.trim()) return;
     if (await run(() => post(`/cards/${cardId}/comments`, { body }))) setBody('');
   };
+  // Item 124: comentários concluídos ficam recolhidos numa linha (clicar mostra).
+  const done = comments.filter((c) => c.doneAt);
+  const visible = showDone ? comments : comments.filter((c) => !c.doneAt);
   return (
     <div className="field">
       <span className="label">Comentários</span>
       {comments.length === 0 && <p className="hint">Nenhum comentário.</p>}
+      {done.length > 0 && (
+        <button type="button" className="linkish cmt-donebar" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
+          {showDone ? '▾' : '▸'} {done.length === 1 ? '1 comentário concluído' : `${done.length} comentários concluídos`} ({showDone ? 'esconder' : 'mostrar'})
+        </button>
+      )}
       <div className="comments">
-        {comments.map((c) => (
-          <div key={c.id} className="cmt">
+        {visible.map((c) => (
+          <div key={c.id} className={`cmt${c.doneAt ? ' done' : ''}${c.deletedAt ? ' gone' : ''}`} data-id={c.id}>
             <Avatar name={c.authorName} />
             <div>
-              <div className="who2"><b>{c.authorName}</b>{c.viaName && <span className="hint"> (escrito por {c.viaName}, substituto)</span>} · <time title={dateTime(c.createdAt)}>{relative(c.createdAt)}</time></div>
-              <p><Linked text={c.body} /></p>
+              <div className="who2">
+                <b>{c.authorName}</b>{c.viaName && <span className="hint"> (escrito por {c.viaName}, substituto)</span>} · <time title={dateTime(c.createdAt)}>{relative(c.createdAt)}</time>
+                {c.editedAt && <span className="cmt-ed" title={`Editado em ${dateTime(c.editedAt)}`}> · editado</span>}
+                {c.doneAt && <span className="cmt-ok" title={dateTime(c.doneAt)}><Icon name="check" />Concluído{c.doneByName ? ` por ${firstName(c.doneByName)}` : ''} · {relative(c.doneAt)}</span>}
+              </div>
+              {c.deletedAt ? (
+                <p className="cmt-gone">Comentário excluído{c.deletedByName ? ` por ${firstName(c.deletedByName)}` : ''} · <time title={dateTime(c.deletedAt)}>{relative(c.deletedAt)}</time></p>
+              ) : editing === c.id ? (
+                <CommentEdit cardId={cardId} comment={c} onDone={() => setEditing(null)} />
+              ) : (
+                <p><Linked text={c.body} /></p>
+              )}
+              {!c.deletedAt && editing !== c.id && (c.canDone || c.canEdit || c.canDelete) && (
+                <div className="cmt-acts">
+                  {c.canDone && (
+                    <button type="button" disabled={busy} onClick={() => run(() => post(`/cards/${cardId}/comments/${c.id}/done`, { done: !c.doneAt }))}>
+                      {c.doneAt ? 'Reabrir' : <><Icon name="check" />Concluir</>}
+                    </button>
+                  )}
+                  {c.canEdit && <button type="button" onClick={() => setEditing(c.id)}>Editar</button>}
+                  {c.canDelete && <button type="button" onClick={() => setRemoving(c)}>Excluir</button>}
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -553,7 +585,41 @@ function Comments({ cardId, comments, canPost }: { cardId: string; comments: Car
         </form>
       )}
       <ErrorText error={error} />
+      {removing && (
+        <ConfirmDialog title="Excluir comentário" danger confirm="Excluir"
+          text="Excluir este comentário? Ele some da tarefa e fica “Comentário excluído”. O texto continua guardado no log da tarefa."
+          onConfirm={() => del(`/cards/${cardId}/comments/${removing.id}`)}
+          onClose={() => setRemoving(null)} />
+      )}
     </div>
+  );
+}
+
+/** Item 124: editar o próprio comentário no lugar. Ctrl+Enter ou Salvar grava; Esc ou Cancelar desiste. */
+function CommentEdit({ cardId, comment, onDone }: { cardId: string; comment: CardDetail['comments'][number]; onDone: () => void }) {
+  const { run, busy, error } = useAction();
+  const [text, setText] = useState(comment.body);
+  const save = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!text.trim()) return;
+    if (text.trim() === comment.body) return onDone();
+    if (await run(() => patch(`/cards/${cardId}/comments/${comment.id}`, { body: text }))) onDone();
+  };
+  return (
+    <form onSubmit={save} className="cmt-edit">
+      <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="Editar comentário"
+        onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+        onKeyDown={(e) => {
+          if (isCtrlEnter(e)) { e.preventDefault(); void save(); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onDone(); }
+        }} />
+      <div className="cmt-edit-row">
+        <button className="b" type="submit" disabled={busy || !text.trim()}>Salvar</button>
+        <button className="b ghost" type="button" onClick={onDone}>Cancelar</button>
+        <span className="hint">Ctrl+Enter salva · Esc cancela</span>
+      </div>
+      <ErrorText error={error} />
+    </form>
   );
 }
 
@@ -682,6 +748,10 @@ function describe(e: Ev): { text: string; change?: string } {
     case 'checklist_unchecked': return { text: 'desmarcou item do checklist', change: `“${a.text}”` };
     case 'checklist_removed': return { text: 'removeu item do checklist', change: `“${b.text}”` };
     case 'comment_added': return { text: 'comentou', change: `“${cut(a.body)}”` };
+    case 'comment_edited': return { text: 'editou um comentário', change: `“${cut(b.body)}” → “${cut(a.body)}”` };
+    case 'comment_deleted': return { text: 'excluiu um comentário', change: `“${cut(b.body)}”` };
+    case 'comment_done': return { text: 'marcou um comentário como concluído', change: `“${cut(a.body)}”` };
+    case 'comment_undone': return { text: 'reabriu um comentário', change: `“${cut(a.body)}”` };
     case 'delegated': return { text: `delegou para ${a.to}`, change: `Prazo sugerido: ${df(a.suggestedDue)}${a.parentNum ? ` · origem #${a.parentNum}` : a.parentCode ? ` · origem ${a.parentCode}` : ''}${a.noPass ? ' · não pode ser redelegada' : ''}` };
     case 'delegated_down': return { text: `delegou para baixo: ${a.to}`, change: a.childNum ? `#${a.childNum}` : a.childCode };
     case 'declined': return { text: 'devolveu a tarefa', change: `“${a.reason}”` };

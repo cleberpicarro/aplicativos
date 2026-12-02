@@ -335,6 +335,27 @@ h2 .c.attn { color: var(--attn); }
 .cmt .who2 { font-size: 0.84rem; color: var(--muted); }
 .cmt .who2 b { color: var(--fg); font-weight: 500; }
 .cmt p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Item 124: editar, excluir e concluir comentários. */
+.cmt { padding: 4px 6px; margin: 0 -6px; border-radius: 8px; }
+.cmt:hover, .cmt:focus-within { background: var(--hover); }
+.cmt-acts { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 0 -6px; }
+.cmt-acts button { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; padding: 2px 6px; border-radius: 5px; cursor: pointer; }
+.cmt-acts button:hover:not(:disabled) { background: var(--line); color: var(--fg); }
+.cmt-acts button svg { width: 0.9rem; height: 0.9rem; }
+@media (hover: hover) {
+  .cmt .cmt-acts { opacity: 0; }
+  .cmt:hover .cmt-acts, .cmt:focus-within .cmt-acts { opacity: 1; }
+}
+.cmt-ed { color: var(--faint); }
+.cmt-ok { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 8px; border-radius: 99px; font-size: 0.76rem; color: color-mix(in srgb, var(--u3) 70%, var(--fg)); background: color-mix(in srgb, var(--u3) 14%, transparent); }
+.cmt-ok svg { width: 0.8rem; height: 0.8rem; }
+.cmt.done p { color: var(--faint); text-decoration: line-through; }
+.cmt p.cmt-gone { color: var(--faint); font-style: italic; }
+.cmt-donebar { justify-self: start; font: inherit; font-size: 0.84rem; color: var(--muted); background: none; border: 0; padding: 2px 0; cursor: pointer; }
+.cmt-donebar:hover { color: var(--fg); text-decoration: underline; }
+.cmt-edit { display: grid; gap: 6px; margin-top: 4px; }
+.cmt-edit .textarea { min-height: 3.2rem; }
+.cmt-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .log { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
 .log li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 0.86rem; }
 .log time { font: 400 0.78rem var(--mono); color: var(--faint); }

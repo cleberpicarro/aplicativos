@@ -18,7 +18,7 @@ const GROUPS: [string, string[]][] = [
   ['Concluir e dar ciente', ['completed', 'completion_undone', 'acked', 'reopened', 'archived', 'unarchived', 'discarded']],
   ['Delegar e transferir', ['delegated', 'redelegated', 'transferred', 'management_transferred']],
   ['Aceitar, devolver e cobrar', ['accepted', 'declined', 'nudged', 'resumed', 'canceled', 'cancel_undone']],
-  ['Comentar', ['comment_added']],
+  ['Comentar', ['comment_added', 'comment_edited', 'comment_deleted', 'comment_done', 'comment_undone']],
 ];
 const groupOf = (type: string) => GROUPS.find(([, t]) => t.includes(type))?.[0] ?? 'Outras ações';
 

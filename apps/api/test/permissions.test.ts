@@ -40,7 +40,7 @@ beforeAll(async () => {
   const own = await newTask(ctx, 'gest', 'Tarefa comum do gestor', day(4));
   s.own = own.id; s.ownCode = own.code; s.list = own.listId; s.list2 = own.lists[1].id;
   s.item = (await call('gest', 'POST', `/api/cards/${own.id}/checklist`, { text: 'Item' })).body.id;
-  await call('gest', 'POST', `/api/cards/${own.id}/comments`, { body: 'Comentário' });
+  s.comment = (await call('gest', 'POST', `/api/cards/${own.id}/comments`, { body: 'Comentário' })).body.id;
   s.board = (await call('gest', 'GET', '/api/boards')).body[0].id;
   // Tarefa privada.
   const priv = await newTask(ctx, 'gest', 'Segredo do gestor');
@@ -156,6 +156,10 @@ async function attemptsAgainstGest(who: string): Promise<Attempt[]> {
     { method: 'POST', url: '/api/cards/undo-create', body: { ids: [s.priv, s.done, s.parent] }, route: 'POST /api/cards/undo-create' },
     { method: 'POST', url: `/api/cards/${s.own}/comments`, body: { body: 'intrometido' }, route: 'POST /api/cards/:id/comments' },
     { method: 'POST', url: `/api/cards/${s.priv}/comments`, body: { body: 'intrometido' }, route: 'POST /api/cards/:id/comments' },
+    // item 124: editar, excluir e concluir o comentário de outra pessoa (inclusive pela rota da tarefa dela)
+    { method: 'PATCH', url: `/api/cards/${s.own}/comments/${s.comment}`, body: { body: 'reescrito' }, route: 'PATCH /api/cards/:id/comments/:commentId' },
+    { method: 'DELETE', url: `/api/cards/${s.own}/comments/${s.comment}`, route: 'DELETE /api/cards/:id/comments/:commentId' },
+    { method: 'POST', url: `/api/cards/${s.own}/comments/${s.comment}/done`, body: { done: true }, route: 'POST /api/cards/:id/comments/:commentId/done' },
     { method: 'PATCH', url: `/api/filters/${s.filter}`, body: { name: 'invasão' }, route: 'PATCH /api/filters/:id' },
     { method: 'PATCH', url: `/api/filters/${s.filter}`, body: { filter: { all: [] } }, route: 'PATCH /api/filters/:id' },
     { method: 'DELETE', url: `/api/filters/${s.filter}`, route: 'DELETE /api/filters/:id' },
@@ -319,6 +323,10 @@ describe('permissões em massa (frente 2)', () => {
     expect((await call('gest2', 'POST', `/api/cards/${mine.id}/transfer`, { toUserId: ctx.users.func.id })).status).toBe(403);
     expect((await call('gest2', 'POST', `/api/cards/${mine.id}/transfer`, { toUserId: ctx.users.admin.id })).status).toBe(403);
     expect((await call('gest2', 'POST', `/api/cards/${mine.id}/transfer`, { toUserId: ctx.users.gest3.id })).status).toBe(403); // outro diretor
+    // item 124: comentário de outra tarefa pela rota da minha
+    expect((await call('gest2', 'PATCH', `/api/cards/${mine.id}/comments/${s.comment}`, { body: 'x' })).status).toBe(404);
+    expect((await call('gest2', 'DELETE', `/api/cards/${mine.id}/comments/${s.comment}`)).status).toBe(404);
+    expect((await call('gest2', 'POST', `/api/cards/${mine.id}/comments/${s.comment}/done`, { done: true })).status).toBe(404);
     expect(await snapshot()).toEqual(after);
   });
 
@@ -332,7 +340,7 @@ describe('permissões em massa (frente 2)', () => {
       'POST /api/lists/:id/archive-done', 'POST /api/lists/:id/archive', 'POST /api/cards', 'POST /api/cards/batch', 'POST /api/cards/undo-create', 'GET /api/cards/:id', 'GET /api/cards/by-code/:code',
       'PATCH /api/cards/:id', 'POST /api/cards/:id/move', 'POST /api/cards/:id/complete', 'POST /api/cards/:id/uncomplete',
       'POST /api/cards/:id/archive', 'POST /api/cards/:id/unarchive', 'POST /api/cards/:id/discard', 'POST /api/cards/:id/priority', 'POST /api/cards/bulk', 'POST /api/cards/:id/checklist', 'PATCH /api/cards/:id/checklist/:itemId',
-      'DELETE /api/cards/:id/checklist/:itemId', 'POST /api/cards/:id/comments', 'GET /api/cards/:id/events', 'POST /api/cards/:id/delegate',
+      'DELETE /api/cards/:id/checklist/:itemId', 'POST /api/cards/:id/comments', 'PATCH /api/cards/:id/comments/:commentId', 'DELETE /api/cards/:id/comments/:commentId', 'POST /api/cards/:id/comments/:commentId/done', 'GET /api/cards/:id/events', 'POST /api/cards/:id/delegate',
       'POST /api/cards/:id/accept', 'POST /api/cards/:id/decline', 'GET /api/cards/:id/transfer-targets', 'POST /api/cards/:id/transfer',
       'POST /api/delegations/:id/ack', 'POST /api/delegations/:id/reopen', 'POST /api/delegations/:id/cancel', 'POST /api/delegations/:id/redelegate',
       'POST /api/delegations/:id/no-pass', 'POST /api/delegations/:id/undo-cancel', 'POST /api/delegations/:id/resume', 'POST /api/delegations/:id/nudge', 'GET /api/boards/:id/match', 'POST /api/boards/:id/archive', 'POST /api/boards/:id/unarchive',

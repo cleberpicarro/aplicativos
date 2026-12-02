@@ -115,7 +115,7 @@ describe('conclusão (RN-12, RN-13)', () => {
 });
 
 describe('comentários (RN-10)', () => {
-  it('detentor e delegador comentam; auditoria só lê; comentário não se edita nem apaga', async () => {
+  it('detentor e delegador comentam; auditoria só lê; comentário não se apaga de verdade (item 124)', async () => {
     const t = await newTask(ctx, 'gest', 'Com comentários');
     const d = await delegateTask(ctx, 'gest', t.id, 'func');
     expect((await call('func', 'POST', `/api/cards/${d.cardId}/comments`, { body: 'Começando' })).status).toBe(200);
@@ -124,8 +124,8 @@ describe('comentários (RN-10)', () => {
     expect((await call('func', 'POST', `/api/cards/${d.cardId}/comments`, { body: '   ' })).status).toBe(422);
     const cm = (await call('func', 'GET', `/api/cards/${d.cardId}`)).body.comments;
     expect(cm.map((c: any) => c.body)).toEqual(['Começando', 'Ok']);
-    expect((await call('func', 'PATCH', `/api/cards/${d.cardId}/comments/${cm[0].id}`, { body: 'x' })).status).toBe(404);
-    expect((await call('func', 'DELETE', `/api/cards/${d.cardId}/comments/${cm[0].id}`)).status).toBe(404);
+    // item 124: editar e excluir passaram a existir (comentarios.test.ts), mas a linha nunca sai do banco
+    await expect(ctx.pool.query('DELETE FROM comments WHERE card_id = $1', [d.cardId])).rejects.toThrow(/não podem ser apagados/);
     // no banco, o log também não aceita alteração
     await expect(ctx.pool.query('DELETE FROM card_events WHERE card_id = $1', [d.cardId])).rejects.toThrow();
   });
