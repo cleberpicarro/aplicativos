@@ -41,7 +41,7 @@ test.describe('uso no celular', () => {
     await dlg.getByLabel('Fase').selectOption({ label: 'Fazendo' });
     await dlg.getByRole('button', { name: 'Mover', exact: true }).click();
     await aviso(page, 'Tarefa movida para “Fazendo”.');
-    await dlg.getByRole('button', { name: 'Concluir' }).click();
+    await dlg.getByRole('button', { name: 'Concluir', exact: true }).click();
     await aviso(page, 'Tarefa concluída.');
     await dlg.getByRole('button', { name: 'Fechar' }).click();
     await expect(page.getByRole('region', { name: 'Fazendo', exact: true }).locator('article.kc.done', { hasText: titulo })).toBeVisible();

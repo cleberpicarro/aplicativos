@@ -565,12 +565,12 @@ function Comments({ cardId, comments, canPost }: { cardId: string; comments: Car
               {!c.deletedAt && editing !== c.id && (c.canDone || c.canEdit || c.canDelete) && (
                 <div className="cmt-acts">
                   {c.canDone && (
-                    <button type="button" disabled={busy} onClick={() => run(() => post(`/cards/${cardId}/comments/${c.id}/done`, { done: !c.doneAt }))}>
+                    <button type="button" disabled={busy} aria-label={c.doneAt ? 'Reabrir comentário' : 'Concluir comentário'} onClick={() => run(() => post(`/cards/${cardId}/comments/${c.id}/done`, { done: !c.doneAt }))}>
                       {c.doneAt ? 'Reabrir' : <><Icon name="check" />Concluir</>}
                     </button>
                   )}
-                  {c.canEdit && <button type="button" onClick={() => setEditing(c.id)}>Editar</button>}
-                  {c.canDelete && <button type="button" onClick={() => setRemoving(c)}>Excluir</button>}
+                  {c.canEdit && <button type="button" aria-label="Editar comentário" onClick={() => setEditing(c.id)}>Editar</button>}
+                  {c.canDelete && <button type="button" aria-label="Excluir comentário" onClick={() => setRemoving(c)}>Excluir</button>}
                 </div>
               )}
             </div>
@@ -607,7 +607,7 @@ function CommentEdit({ cardId, comment, onDone }: { cardId: string; comment: Car
   };
   return (
     <form onSubmit={save} className="cmt-edit">
-      <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="Editar comentário"
+      <textarea className="textarea" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="Texto do comentário"
         onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
         onKeyDown={(e) => {
           if (isCtrlEnter(e)) { e.preventDefault(); void save(); }

@@ -26,15 +26,15 @@ test('quem escreveu edita e exclui; quem tem a tarefa e quem delegou concluem @c
 
   // O comentário da Marina: João só pode concluir.
   await dela.hover();
-  await expect(dela.getByRole('button', { name: 'Concluir' })).toBeVisible();
-  await expect(dela.getByRole('button', { name: 'Editar' })).toHaveCount(0);
-  await expect(dela.getByRole('button', { name: 'Excluir' })).toHaveCount(0);
+  await expect(dela.getByRole('button', { name: 'Concluir comentário' })).toBeVisible();
+  await expect(dela.getByRole('button', { name: 'Editar comentário' })).toHaveCount(0);
+  await expect(dela.getByRole('button', { name: 'Excluir comentário' })).toHaveCount(0);
 
   // Editar o próprio.
   await meu.hover();
   await print(joao.page, 'build-1-botoes');
-  await meu.getByRole('button', { name: 'Editar' }).click();
-  const caixa = dlg.getByLabel('Editar comentário');
+  await meu.getByRole('button', { name: 'Editar comentário' }).click();
+  const caixa = dlg.getByLabel('Texto do comentário');
   await caixa.fill('Combinado, a partir de julho.');
   await print(joao.page, 'build-2-editando');
   await dlg.getByRole('button', { name: 'Salvar', exact: true }).click();
@@ -43,7 +43,7 @@ test('quem escreveu edita e exclui; quem tem a tarefa e quem delegou concluem @c
 
   // Concluir o da Marina: fica recolhido.
   await dela.hover();
-  await dela.getByRole('button', { name: 'Concluir' }).click();
+  await dela.getByRole('button', { name: 'Concluir comentário' }).click();
   const barra = dlg.getByRole('button', { name: /1 comentário concluído/ });
   await expect(barra).toBeVisible();
   await expect(dlg.locator('.cmt', { hasText: 'contratações' })).toHaveCount(0);
@@ -53,7 +53,7 @@ test('quem escreveu edita e exclui; quem tem a tarefa e quem delegou concluem @c
 
   // Excluir o próprio, com confirmação.
   await editado.hover();
-  await editado.getByRole('button', { name: 'Excluir' }).click();
+  await editado.getByRole('button', { name: 'Excluir comentário' }).click();
   const conf = dialogo(joao.page, 'Excluir comentário');
   await expect(conf).toContainText('O texto continua guardado no log');
   await conf.getByRole('button', { name: 'Excluir', exact: true }).click();
@@ -68,7 +68,7 @@ test('quem escreveu edita e exclui; quem tem a tarefa e quem delegou concluem @c
   await d2.getByRole('button', { name: /1 comentário concluído/ }).click();
   const conc = d2.locator('.cmt.done', { hasText: 'contratações' });
   await conc.hover();
-  await conc.getByRole('button', { name: 'Reabrir' }).click();
+  await conc.getByRole('button', { name: 'Reabrir comentário' }).click();
   await expect(d2.getByRole('button', { name: /comentário concluído/ })).toHaveCount(0);
   await expect(d2.locator('.cmt', { hasText: 'contratações' })).not.toHaveClass(/done/);
 });
