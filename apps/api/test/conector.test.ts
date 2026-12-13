@@ -143,7 +143,7 @@ describe('conector para assistentes (item 65)', () => {
     expect(init.body.result.capabilities.tools).toBeTruthy();
     expect((await rpc(t, 'notifications/initialized', undefined, null)).status).toBe(202);
     const names = (await rpc(t, 'tools/list')).body.result.tools.map((x: any) => x.name);
-    expect(names).toEqual(['listar_quadros', 'criar_tarefas', 'ver_tarefas']);
+    expect(names).toEqual(['listar_quadros', 'criar_tarefas', 'ver_tarefas', 'editar_tarefa']);
 
     const boards = (await call('func', 'GET', '/api/boards')).body;
     const boardName = boards[0].name as string;
@@ -191,6 +191,44 @@ describe('conector para assistentes (item 65)', () => {
     expect((await ctx.pool.query('SELECT count(*)::int AS n FROM cards')).rows[0].n).toBe(before);
     expect((await rpc(t, 'tools/call', { name: 'apagar_tudo', arguments: {} })).body.error.code).toBe(-32602);
     expect((await rpc(t, 'resources/list')).body.error.code).toBe(-32601);
+  });
+
+  it('o assistente edita título, descrição e prazo de uma tarefa da pessoa pelo número ou pelo link', async () => {
+    const { access_token: t } = await connect('func');
+    const boards = (await call('func', 'GET', '/api/boards')).body;
+    const boardName = boards[0].name as string;
+    const created = (await tool(t, 'criar_tarefas', { tarefas: [{ titulo: 'Reunião das datas', quadro: boardName, prazo: day(1) }] })).content[0].text as string;
+    const num = Number(created.match(/#(\d+) Reunião das datas/)![1]);
+    const id = created.match(/tarefa\/([0-9a-f-]{36})/)![1];
+
+    const r1 = await tool(t, 'editar_tarefa', { tarefa: `#${num}`, quadro: boardName, prazo: day(5) });
+    expect(r1.isError).toBeFalsy();
+    expect(r1.content[0].text).toContain('prazo');
+    let card = (await call('func', 'GET', `/api/cards/${id}`)).body.card;
+    expect(card.dueDate).toBe(day(5));
+    const ev = await ctx.pool.query(`SELECT after FROM card_events WHERE card_id = $1 AND type = 'due_changed' ORDER BY id DESC LIMIT 1`, [id]);
+    expect(ev.rows[0].after.dueDate).toBe(day(5));
+
+    const r2 = await tool(t, 'editar_tarefa', { tarefa: `http://x/#/tarefa/${id}`, titulo: 'Reunião sobre as datas', descricao: 'Com a equipe', prazo: '' });
+    expect(r2.isError).toBeFalsy();
+    card = (await call('func', 'GET', `/api/cards/${id}`)).body.card;
+    expect(card.title).toBe('Reunião sobre as datas');
+    expect(card.description).toBe('Com a equipe');
+    expect(card.dueDate).toBeNull();
+
+    expect((await tool(t, 'editar_tarefa', { tarefa: `#${num}` })).isError).toBe(true);
+    expect((await tool(t, 'editar_tarefa', { tarefa: '#999999', prazo: day(1) })).isError).toBe(true);
+    expect((await tool(t, 'editar_tarefa', { tarefa: id, prazo: '2026-02-30' })).isError).toBe(true);
+    expect((await tool(t, 'editar_tarefa', { tarefa: id, titulo: '   ' })).isError).toBe(true);
+  });
+
+  it('o assistente não edita tarefa de outra pessoa', async () => {
+    const other = await newTask(ctx, 'gest', 'Tarefa do gestor');
+    const { access_token: t } = await connect('func');
+    const r = await tool(t, 'editar_tarefa', { tarefa: other.id, prazo: day(3) });
+    expect(r.isError).toBe(true);
+    const card = (await call('gest', 'GET', `/api/cards/${other.id}`)).body.card;
+    expect(card.dueDate).not.toBe(day(3));
   });
 
   it('o assistente só vê as tarefas da própria pessoa', async () => {

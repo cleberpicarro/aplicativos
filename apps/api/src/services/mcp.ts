@@ -21,8 +21,9 @@ const LIST_LIMIT = 50;
 
 const INSTRUCTIONS =
   'SyncTasks é o app de tarefas da Nerus. Use listar_quadros para saber os quadros e fases da pessoa; ' +
-  'criar_tarefas para criar tarefas (sem quadro, vão para a caixa de entrada); ver_tarefas para consultar as tarefas dela. ' +
-  'Datas no formato AAAA-MM-DD, no fuso de Brasília. Antes de criar, confirme com a pessoa o que será criado.';
+  'criar_tarefas para criar tarefas (sem quadro, vão para a caixa de entrada); ver_tarefas para consultar as tarefas dela; ' +
+  'editar_tarefa para mudar título, descrição ou prazo de uma tarefa dela (pelo número, como #12, ou pelo link). ' +
+  'Datas no formato AAAA-MM-DD, no fuso de Brasília. Antes de criar ou editar, confirme com a pessoa o que vai mudar.';
 
 const TOOLS = [
   {
@@ -83,6 +84,28 @@ const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'editar_tarefa',
+    title: 'Editar tarefa',
+    description:
+      'Muda o título, a descrição e/ou o prazo de uma tarefa aberta da pessoa (não arquivada). ' +
+      'A tarefa é indicada pelo número (como "#12" ou "12", o mesmo que ver_tarefas mostra) ou pelo link. ' +
+      'O número se repete entre quadros: se houver mais de uma tarefa com ele, informe também "quadro" ("Caixa de entrada" para a caixa). ' +
+      'Para tirar o prazo, mande prazo vazio (""). Quem delegou a tarefa é avisado da mudança de prazo, como no app.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tarefa: { type: 'string', maxLength: 300, description: 'Número da tarefa (ex.: "#12") ou o link dela.' },
+        quadro: { type: 'string', description: 'Nome do quadro, para quando o número se repete (opcional).' },
+        titulo: { type: 'string', maxLength: 200, description: 'Novo título (opcional).' },
+        descricao: { type: 'string', maxLength: 20000, description: 'Nova descrição, substitui a atual (opcional).' },
+        prazo: { type: 'string', pattern: '^(\\d{4}-\\d{2}-\\d{2})?$', description: 'Novo prazo AAAA-MM-DD, ou "" para tirar o prazo (opcional).' },
+      },
+      required: ['tarefa'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
 ];
 
@@ -237,6 +260,67 @@ async function listTool(pool: Pool, actor: Actor, args: unknown) {
   return `${lines.join('\n')}${more}`;
 }
 
+const editSchema = z.object({
+  tarefa: z.string().trim().min(1, 'Informe o número ou o link da tarefa.').max(300),
+  quadro: z.string().max(80).optional(),
+  titulo: z.string().trim().min(1, 'O título não pode ficar vazio.').max(200).optional(),
+  descricao: z.string().max(20000).optional(),
+  prazo: z.union([isoDate, z.literal('')]).optional(),
+});
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const INBOX = 'Caixa de entrada';
+
+/** Só tarefas da própria pessoa, não arquivadas: pelo link (id) ou pelo número, com o quadro para desempatar. */
+async function findOwnCard(db: Db, actor: Actor, ref: string, quadro?: string) {
+  const base = `SELECT c.id, c.num, c.title, c.due_date, b.name AS board_name FROM cards c
+       LEFT JOIN lists l ON l.id = c.list_id LEFT JOIN boards b ON b.id = l.board_id
+      WHERE c.owner_id = $1 AND c.archived_at IS NULL`;
+  const byId = ref.match(UUID);
+  if (byId) {
+    const row = await one(db, `${base} AND c.id = $2`, [actor.id, byId[0].toLowerCase()]);
+    if (!row) throw badRequest('Tarefa não encontrada entre as tarefas abertas da pessoa.');
+    return row;
+  }
+  const n = ref.match(/^#?\s*(\d{1,9})$/);
+  if (!n) throw badRequest('Informe a tarefa pelo número (como "#12") ou pelo link.');
+  let rows = await many(db, `${base} AND c.num = $2 ORDER BY c.created_at`, [actor.id, Number(n[1])]);
+  if (quadro?.trim()) {
+    const w = norm(quadro);
+    const where = (r: any) => norm(r.board_name ?? INBOX);
+    const exact = rows.filter((r) => where(r) === w);
+    rows = exact.length ? exact : rows.filter((r) => where(r).includes(w));
+  }
+  if (!rows.length) throw badRequest(`Nenhuma tarefa aberta #${n[1]}${quadro?.trim() ? ` no quadro “${quadro}”` : ''}.`);
+  if (rows.length > 1) {
+    throw badRequest(`Há mais de uma tarefa #${n[1]}: ${rows.map((r) => `“${r.title}” (${r.board_name ?? INBOX})`).join(', ')}. Informe o quadro.`);
+  }
+  return rows[0];
+}
+
+async function editTool(pool: Pool, actor: Actor, args: unknown) {
+  needHierarchy(actor);
+  const parsed = editSchema.safeParse(args);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw badRequest(`Dado inválido${issue?.path.length ? ` em ${issue.path.join('.')}` : ''}: ${issue?.message ?? ''}`.trim());
+  }
+  const { tarefa, quadro, titulo, descricao, prazo } = parsed.data;
+  if (titulo === undefined && descricao === undefined && prazo === undefined) throw badRequest('Nada para mudar: informe título, descrição ou prazo.');
+  return tx(pool, async (db) => {
+    const card = await findOwnCard(db, actor, tarefa, quadro);
+    const before: string | null = card.due_date ?? null;
+    const dueDate = prazo === undefined ? undefined : prazo === '' ? null : prazo;
+    await tasks.updateCard(db, actor, card.id, { title: titulo, description: descricao, dueDate });
+    const changes: string[] = [];
+    if (titulo !== undefined && titulo !== card.title) changes.push(`título “${card.title}” → “${titulo}”`);
+    if (descricao !== undefined) changes.push('descrição atualizada');
+    if (dueDate !== undefined && dueDate !== before) changes.push(`prazo ${before ? brDate(before) : 'sem prazo'} → ${dueDate ? brDate(dueDate) : 'sem prazo'}`);
+    const head = `#${card.num} ${titulo ?? card.title} (${card.board_name ?? INBOX})`;
+    return changes.length ? `Tarefa ${head} atualizada: ${changes.join('; ')}. ${link(card.id)}` : `Tarefa ${head} já estava assim; nada mudou. ${link(card.id)}`;
+  });
+}
+
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
 
 const ok = (id: Rpc['id'], result: unknown) => ({ jsonrpc: '2.0', id, result });
@@ -269,6 +353,7 @@ export async function handleRpc(pool: Pool, actor: Actor, msg: Rpc) {
         if (name === 'listar_quadros') text = await listBoardsTool(pool, actor);
         else if (name === 'criar_tarefas') text = await createTool(pool, actor, args);
         else if (name === 'ver_tarefas') text = await listTool(pool, actor, args);
+        else if (name === 'editar_tarefa') text = await editTool(pool, actor, args);
         else return fail(msg.id, -32602, `Ferramenta desconhecida: ${String(name)}.`);
         return ok(msg.id, { content: [{ type: 'text', text }] });
       } catch (err) {
