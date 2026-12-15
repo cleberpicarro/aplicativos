@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject, type DragEvent, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, patch, post, type Board, type Card } from '../lib/api';
 import { go, useRoute } from '../lib/router';
 import { repeatLabel, cardNo, dueTone, firstName } from '../lib/format';
-import { CardStatusIcon, Dialog, Due, Menu, TipIcon, ErrorText, useMe, useToast } from '../components/ui';
+import { CardStatusIcon, Dialog, Due, Menu, TipIcon, ErrorText, useMe, useMinuteTick, useToast } from '../components/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icons';
 import { ConfirmDialog, NameDialog, useAction } from '../components/dialogs';
@@ -339,8 +339,7 @@ function Kanban({ board, today, zoom, match, wide, onExpand, onNewList }: {
   const qc = useQueryClient();
   const toast = useToast();
   // Item 128: a tarefa de hoje com hora fica atrasada quando a hora passa; redesenha o quadro a cada minuto.
-  const [, setMinute] = useState(0);
-  useEffect(() => { const t = window.setInterval(() => setMinute((m) => m + 1), 60_000); return () => window.clearInterval(t); }, []);
+  useMinuteTick();
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<DropAt>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -667,6 +666,7 @@ function Tile({ card, today, dragging, onDragStart, onDragEnd, onDragOver, onDro
   const meta = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<DOMRect | null>(null);
+  const menuBtn = useRef<HTMLButtonElement>(null);
   const peek = usePeek(self, pending || dragging || !!menu);
   // Item 126: o copiar fica no fim do título e aparece só com o mouse sobre a tarefa ou sobre o balão.
   const [hot, setHot] = useState(false);
@@ -689,10 +689,11 @@ function Tile({ card, today, dragging, onDragStart, onDragEnd, onDragOver, onDro
   return (
     <article ref={self} data-id={pending ? undefined : card.id} aria-busy={pending || undefined}
       className={`kc${done ? ' done' : ''}${dragging ? ' dragging' : ''}${pending ? ' pending' : ''}${card.color ? ` painted bc-${card.color}` : ''}${dueTone(card, today)}`} draggable={!pending}
-      onDragStart={(e) => { peek.close(); setDragActive(true); onDragStart(e); }} onDragEnd={() => { setDragActive(false); onDragEnd(); }}
+      onDragStart={(e) => { peek.close(); setHot(false); setDragActive(true); onDragStart(e); }} onDragEnd={() => { setHot(false); setDragActive(false); onDragEnd(); }}
       onDragOver={onDragOver} onDrop={onDrop} {...peek.handlers}
       onMouseEnter={() => { setHot(true); peek.handlers.onMouseEnter(); }}
-      onMouseLeave={(e) => { setHot(false); peek.handlers.onMouseLeave(e); }}>
+      onMouseLeave={(e) => { setHot(false); peek.handlers.onMouseLeave(e); }}
+      onFocus={() => setHot(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHot(false); }}>
       <button className={`ck${done ? ' on' : ''}`} onClick={toggle} disabled={!canToggle} aria-label={done ? `Desfazer conclusão de ${card.title}` : `Concluir ${card.title}`}>
         {done && <Icon name="check" />}
       </button>
@@ -706,13 +707,13 @@ function Tile({ card, today, dragging, onDragStart, onDragEnd, onDragOver, onDro
       )}
       {/* Item 127: menu ⋯ no canto do cartão, para trocar a cor sem abrir a tarefa. */}
       {!pending && (
-        <button type="button" className={`kc-menu${menu ? ' open' : ''}`} aria-label={`Mais ações de ${card.title}`} aria-haspopup="true" aria-expanded={!!menu}
+        <button ref={menuBtn} type="button" className={`kc-menu${menu ? ' open' : ''}`} aria-label={`Mais ações de ${card.title}`} aria-haspopup="true" aria-expanded={!!menu}
           onMouseDown={(e) => e.stopPropagation()} draggable={false}
           onClick={(e) => { peek.close(); setMenu(menu ? null : e.currentTarget.getBoundingClientRect()); }}>
           <Icon name="dots" />
         </button>
       )}
-      {menu && <CardMenu card={card} at={menu} onClose={() => setMenu(null)} />}
+      {menu && <CardMenu card={card} at={menu} anchor={menuBtn} onClose={() => setMenu(null)} />}
       {/* Item 60: uma linha só. Primeiro o que importa (número, prazo, De/Para, situação); as opcionais (data-opt) saem se não couberem. */}
       <div className="meta" ref={meta}>
         <span className="code">{pending ? 'criando…' : cardNo(card.num)}</span>
@@ -750,32 +751,35 @@ const MENU_W = 26;
 function endOfTitle(t: HTMLElement, kc: HTMLElement): { left: number; top: number } {
   const k = kc.getBoundingClientRect();
   const tb = t.getBoundingClientRect();
+  // O quadro pode ter zoom (CSS zoom): as medidas da tela vêm ampliadas; a posição dentro do cartão, não.
+  const z = kc.offsetWidth ? k.width / kc.offsetWidth : 1;
   const range = document.createRange();
   range.selectNodeContents(t);
   const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.bottom <= tb.bottom + 1);
   range.detach?.();
   const last = rects[rects.length - 1];
   const lineH = last ? last.height : tb.height;
-  const top = (last ? last.top : tb.top) + (lineH - COPY_W) / 2 - k.top - 2;
+  const top = ((last ? last.top : tb.top) - k.top + lineH / 2) / z - COPY_W / 2 - 2;
   const firstLine = !last || last.top - tb.top < lineH / 2;
-  const max = k.width - COPY_W - (firstLine ? MENU_W + 4 : 4) - 2;
-  const left = Math.min(max, (last ? last.right : tb.left) - k.left + 3) - 2; // -2: a borda do cartão
+  const max = kc.offsetWidth - COPY_W - (firstLine ? MENU_W + 4 : 4) - 2;
+  const left = Math.min(max, ((last ? last.right : tb.left) - k.left) / z + 3) - 2; // -2: a borda do cartão
   return { left: Math.max(0, left), top: Math.max(0, top) };
 }
 
 /** Item 127: menu do ⋯ do cartão. Por enquanto só a cor (vermelho fica de fora: é do destaque de atrasada). */
-function CardMenu({ card, at, onClose }: { card: Card; at: DOMRect; onClose: () => void }) {
+function CardMenu({ card, at, anchor, onClose }: { card: Card; at: DOMRect; anchor: RefObject<HTMLElement>; onClose: () => void }) {
   const { run } = useAction();
   const qc = useQueryClient();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    // Clicar no próprio ⋯ fecha pelo clique dele (senão fecharia aqui e abriria de novo).
+    const out = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !anchor.current?.contains(t)) onClose(); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('mousedown', out, true);
     document.addEventListener('keydown', esc, true);
     window.addEventListener('scroll', onClose, true);
     return () => { document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', esc, true); window.removeEventListener('scroll', onClose, true); };
-  }, [onClose]);
+  }, [onClose, anchor]);
   const pick = async (c: string | null) => {
     onClose();
     if (c !== card.color) await run(() => patch(`/cards/${card.id}`, { color: c }), c ? 'Cor do cartão alterada.' : 'Cartão sem cor.', { optimistic: () => changeCard(qc, card.id, { color: c }), scope: 'card' });

@@ -127,7 +127,13 @@ export function nowHm(at: Date = new Date()): string {
 }
 
 /** Item 128: atrasada = dia que já passou, ou hoje com hora que já passou. Sem hora, a de hoje só atrasa amanhã. */
-export function isLateDue(c: { dueDate: string | null; dueTime?: string | null }, today: string, now: string = nowHm()): boolean {
+export function isLateDue(c: { dueDate: string | null; dueTime?: string | null }, today: string, now?: string): boolean {
+  if (now === undefined) {
+    // O “hoje” do servidor fica parado enquanto a tela está aberta: se ela passou da meia-noite, vale o dia do relógio.
+    now = nowHm();
+    const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    if (clock > today && daysBetween(today, clock) === 1) today = clock;
+  }
   return !!c.dueDate && (c.dueDate < today || (c.dueDate === today && !!c.dueTime && c.dueTime < now));
 }
 

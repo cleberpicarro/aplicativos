@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post, type Board, type Card } from '../lib/api';
 import { go } from '../lib/router';
-import { ErrorText, useToast } from '../components/ui';
+import { ErrorText, useMinuteTick, useToast } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { ConfirmDialog, useAction } from '../components/dialogs';
 import { load, save } from '../components/TaskFilter';
@@ -91,6 +91,7 @@ function compare(by: PCol, a: Card, b: Card): number {
 export function PhaseView({ board, listId, today, match, onBack }: {
   board: Board; listId: string; today: string; match: Set<string> | null; onBack: () => void;
 }) {
+  useMinuteTick();
   const qc = useQueryClient();
   const toast = useToast();
   const { run, error } = useAction();

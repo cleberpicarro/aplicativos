@@ -3,7 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { get, type Card } from '../lib/api';
 import { go } from '../lib/router';
 import { cardNo, dueTone, fullDate } from '../lib/format';
-import { Dialog, Due, ErrorText, useMe, useToast } from '../components/ui';
+import { Dialog, Due, ErrorText, useMe, useToast, useMinuteTick } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { COLOR_VALUES, COLUMNS, DEFAULT_COLUMNS, SOURCE_VALUES, toCsv, type Column } from '../lib/tableFilter';
 import { FilterBar, load, save, useTaskFilter } from '../components/TaskFilter';
@@ -30,6 +30,7 @@ const statusText = (r: Row) => (r.archivedAt ? 'Arquivada' : r.completedAt ? 'Co
 const whereText = (r: Row) => (r.inInbox || !r.boardName ? 'Caixa de entrada' : `${r.boardName} · ${r.listName}`);
 
 export function TablePage({ top }: { top?: HTMLElement | null }) {
+  useMinuteTick();
   const me = useMe().data!;
   const toast = useToast();
   const f = useTaskFilter();

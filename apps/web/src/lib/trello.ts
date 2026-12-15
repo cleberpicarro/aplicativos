@@ -8,6 +8,8 @@ export interface ImportCard {
   title: string;
   description: string;
   dueDate: string | null;
+  /** Item 128: hora do prazo, só no arquivo do SyncTasks. */
+  dueTime: string | null;
   completed: boolean;
   isPrivate: boolean;
   color: string | null;
@@ -41,7 +43,7 @@ export interface TrelloPreview {
 interface TList { id: string; name?: string; closed?: boolean; pos?: number; synctasks?: { cor?: string | null } }
 interface TCard {
   id: string; name?: string; desc?: string; due?: string | null; dueComplete?: boolean; closed?: boolean;
-  idList: string; pos?: number; idMembers?: string[]; synctasks?: { privada?: boolean; cor?: string | null }; idLabels?: string[]; labels?: unknown[]; attachments?: unknown[]; badges?: { attachments?: number };
+  idList: string; pos?: number; idMembers?: string[]; synctasks?: { privada?: boolean; cor?: string | null; horaDoPrazo?: string | null }; idLabels?: string[]; labels?: unknown[]; attachments?: unknown[]; badges?: { attachments?: number };
 }
 interface TChecklist { id: string; idCard: string; name?: string; pos?: number; checkItems?: { name?: string; state?: string; pos?: number }[] }
 interface TMember { id: string; fullName?: string; username?: string }
@@ -117,6 +119,7 @@ export function parseTrello(raw: unknown, source: TrelloImport['source'] = 'Trel
           title: cut((c.name ?? '').trim() || 'Sem título', 200),
           description: cut(c.desc ?? '', 20000),
           dueDate: localDate(c.due),
+          dueTime: localDate(c.due) && /^([01]\d|2[0-3]):[0-5]\d$/.test(c.synctasks?.horaDoPrazo ?? '') ? c.synctasks!.horaDoPrazo! : null,
           completed: !!c.dueComplete,
           isPrivate: c.synctasks?.privada === true,
           color: color(c.synctasks?.cor),

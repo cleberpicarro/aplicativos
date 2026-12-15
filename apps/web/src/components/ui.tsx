@@ -81,6 +81,12 @@ export function CardStatusIcon({ card }: { card: Card }) {
   return <StatusIcon status={statusOf(card)} />;
 }
 
+/** Item 128: redesenha a tela a cada minuto, para a tarefa de hoje com hora ficar atrasada quando a hora passa. */
+export function useMinuteTick() {
+  const [, setMinute] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setMinute((m) => m + 1), 60_000); return () => window.clearInterval(t); }, []);
+}
+
 /** Item 128: com hora, o prazo mostra “hoje 14:00” ou “16 dez 09:30”; a de hoje fica atrasada quando a hora passa. */
 export function Due({ date, time, done, today }: { date: string | null; time?: string | null; done?: boolean; today: string }) {
   if (!date) return <span className="due" />;

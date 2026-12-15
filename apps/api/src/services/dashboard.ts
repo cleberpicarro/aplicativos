@@ -47,7 +47,7 @@ export async function dashboard(db: Db, actor: Actor) {
 
   const days = Array.from({ length: 14 }, (_, i) => {
     const date = addDays(today, i);
-    return { date, cards: openCards.filter((c) => c.dueDate === date) };
+    return { date, cards: openCards.filter((c) => c.dueDate === date && !late(c)) };
   });
   const overdue = openCards.filter(late).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
 

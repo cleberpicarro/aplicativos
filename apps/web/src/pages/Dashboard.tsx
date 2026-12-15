@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get, type Card } from '../lib/api';
 import { go } from '../lib/router';
 import { fullDate, plural, shortDate } from '../lib/format';
-import { CardStatusIcon, Due } from '../components/ui';
+import { CardStatusIcon, Due, useMinuteTick } from '../components/ui';
 import type { PersonLoad } from '../lib/dashboard';
 
 interface Stalled { card: Card; days: number }
@@ -45,6 +45,7 @@ export const agendaCount = (d: DashboardData) => d.agenda.overdue.length + d.age
 export const stalledCount = (d: DashboardData) => d.stalled.notAccepted.length + d.stalled.noMovement.length + d.stalled.awaitingAck.length;
 
 export function AgendaBlock({ d }: { d: DashboardData }) {
+  useMinuteTick();
   if (agendaCount(d) === 0) return <div className="empty">Nenhuma tarefa delegada vence nos próximos 14 dias.</div>;
   return (
     <div className="agenda">

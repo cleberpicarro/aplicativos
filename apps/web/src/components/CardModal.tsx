@@ -756,7 +756,7 @@ function describe(e: Ev): { text: string; change?: string } {
     case 'imported': return { text: `importou a tarefa do ${a.source}`, change: `Quadro “${a.board}” · lista “${a.list}”` };
     case 'title_changed': return { text: 'alterou o título', change: `“${b.title}” → “${a.title}”` };
     case 'description_changed': return { text: 'alterou a descrição', change: `“${cut(b.description || '')}” → “${cut(a.description || '')}”` };
-    case 'due_changed': return { text: 'alterou o prazo', change: `${df(b.dueDate)} → ${df(a.dueDate)}` };
+    case 'due_changed': return { text: 'alterou o prazo', change: `${df(b.dueDate)}${b.dueTime ? ` ${b.dueTime}` : ''} → ${df(a.dueDate)}${a.dueTime ? ` ${a.dueTime}` : ''}` };
     case 'privacy_changed': return { text: a.isPrivate ? 'tornou a tarefa privada' : a.reason === 'delegated' ? 'tornou a tarefa visível (tarefa delegada não pode ser privada)' : 'tornou a tarefa visível' };
     case 'no_pass_changed': return { text: a.noPass ? 'marcou que a tarefa não pode ser redelegada' : 'liberou redelegar a tarefa' };
     case 'moved': return a.board ? { text: `moveu para outro quadro`, change: `“${b.board} · ${b.list}”${b.num ? ` (#${b.num})` : ''} → “${a.board} · ${a.list}”${a.num ? ` (#${a.num})` : ''}` } : { text: `moveu de “${b.list}” para “${a.list}”` };

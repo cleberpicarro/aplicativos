@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get, post, type Card, type Overview } from '../lib/api';
 import { go, useRoute } from '../lib/router';
 import { TIPS, cardNo, daysBetween, dueTone, firstName, isLateDue, nudgeLine, plural } from '../lib/format';
-import { Avatar, CardStatusIcon, Due, TipIcon, ErrorText } from '../components/ui';
+import { Avatar, CardStatusIcon, Due, TipIcon, ErrorText, useMinuteTick } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { AgendaBlock, DashTiles, StalledBlock, agendaCount, stalledCount, useDashboard } from './Dashboard';
 import { ConfirmDialog, NudgeDialog, RedelegateDialog, ReopenDialog, useAction, useCancelDelegation, useResume } from '../components/dialogs';
@@ -42,6 +42,7 @@ function saveCollapsed(v: Record<string, boolean>) {
 }
 
 export function DelegatedPage() {
+  useMinuteTick();
   const route = useRoute();
   const [archived, setArchived] = useState(false);
   const q = useQuery({ queryKey: ['delegations', archived], queryFn: () => get<Overview>(`/delegations${archived ? '?archived=1' : ''}`), refetchInterval: 30_000 });
