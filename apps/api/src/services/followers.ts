@@ -103,7 +103,7 @@ export function describeEvent(e: { type: string; before: any; after: any }): str
     case 'imported': return t(`importou a tarefa do ${a.source}`);
     case 'title_changed': return t('alterou o título', `“${b.title}” → “${a.title}”`);
     case 'description_changed': return t('alterou a descrição', `“${cut(b.description || '')}” → “${cut(a.description || '')}”`);
-    case 'due_changed': return t('alterou o prazo', `${df(b.dueDate)} → ${df(a.dueDate)}`);
+    case 'due_changed': return t('alterou o prazo', `${df(b.dueDate)}${b.dueTime ? ` ${b.dueTime}` : ''} → ${df(a.dueDate)}${a.dueTime ? ` ${a.dueTime}` : ''}`);
     case 'privacy_changed': return t(a.isPrivate ? 'tornou a tarefa privada' : 'tornou a tarefa visível');
     case 'no_pass_changed': return t(a.noPass ? 'marcou que a tarefa não pode ser redelegada' : 'liberou redelegar a tarefa');
     case 'moved': return a.board ? t('moveu para outro quadro', `“${b.board} · ${b.list}” → “${a.board} · ${a.list}”`) : t(`moveu de “${b.list}” para “${a.list}”`);

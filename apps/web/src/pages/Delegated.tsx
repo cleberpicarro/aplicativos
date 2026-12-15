@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, post, type Card, type Overview } from '../lib/api';
 import { go, useRoute } from '../lib/router';
-import { TIPS, cardNo, daysBetween, dueTone, firstName, nudgeLine, plural } from '../lib/format';
+import { TIPS, cardNo, daysBetween, dueTone, firstName, isLateDue, nudgeLine, plural } from '../lib/format';
 import { Avatar, CardStatusIcon, Due, TipIcon, ErrorText } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { AgendaBlock, DashTiles, StalledBlock, agendaCount, stalledCount, useDashboard } from './Dashboard';
@@ -13,9 +13,9 @@ type Pending = null | { kind: 'reopen' | 'redelegate' | 'cancel' | 'nudge'; card
 /** Filtros que chegam do Painel (#/delegadas?filtro=...&pessoa=...). */
 export const FILTERS: Record<string, { label: string; test: (c: Card, today: string) => boolean }> = {
   abertas: { label: 'Em aberto', test: (c) => isOpen(c) },
-  atrasadas: { label: 'Atrasadas', test: (c, t) => isOpen(c) && !!c.dueDate && c.dueDate < t },
-  semana: { label: 'Vencem em até 7 dias', test: (c, t) => isOpen(c) && !!c.dueDate && c.dueDate >= t && daysBetween(t, c.dueDate) <= 7 },
-  emdia: { label: 'No prazo ou sem data', test: (c, t) => isOpen(c) && (!c.dueDate || c.dueDate >= t) },
+  atrasadas: { label: 'Atrasadas', test: (c, t) => isOpen(c) && isLateDue(c, t) },
+  semana: { label: 'Vencem em até 7 dias', test: (c, t) => isOpen(c) && !!c.dueDate && !isLateDue(c, t) && daysBetween(t, c.dueDate) <= 7 },
+  emdia: { label: 'No prazo ou sem data', test: (c, t) => isOpen(c) && !isLateDue(c, t) },
   noprazo: { label: 'No prazo', test: (c, t) => isOpen(c) && (!c.dueDate || daysBetween(t, c.dueDate) > 7) },
   ciente: { label: 'Aguardando seu ciente', test: (c) => c.delegation?.status === 'AWAITING_ACK' },
   devolvidas: { label: 'Devolvidas', test: (c) => c.delegation?.status === 'DECLINED' },
@@ -121,7 +121,7 @@ export function DelegatedPage() {
       </div>
       <span className="person">{withPerson && <><Avatar name={c.ownerName} /><span>{c.ownerName}</span></>}</span>
       <span className="code" title="Número da tarefa no seu quadro">{cardNo(c.delegation?.parentNum ?? c.num)}</span>
-      <Due date={c.dueDate} done={!!c.completedAt} today={data!.today} />
+      <Due date={c.dueDate} time={c.dueTime} done={!!c.completedAt} today={data!.today} />
       <span className="lnk">{childIcon(c)}</span>
       <div className="acts fixed">
         {!withPerson && needsMe(c) && !filter

@@ -4,6 +4,16 @@ import { notFound } from '../lib/errors.js';
 import { canSeeLog, subSees, type Actor } from './actors.js';
 import { listFollowers } from './followers.js';
 
+/**
+ * Item 128: atrasada = prazo de um dia que já passou, ou de hoje com hora que já passou (`now` = 'HH:MM' em Brasília).
+ * Sem hora, a tarefa de hoje só fica atrasada amanhã, como sempre.
+ */
+export const isLate = (c: { dueDate: string | null; dueTime?: string | null }, today: string, now: string) =>
+  !!c.dueDate && (c.dueDate < today || (c.dueDate === today && !!c.dueTime && c.dueTime < now));
+
+/** Item 127: cartão que ficou vermelho antes da mudança aparece e viaja como laranja (o banco guarda o que estava). */
+export const cardColor = (c: string | null | undefined): string | null => (c === 'vermelho' ? 'laranja' : c ?? null);
+
 export type ViewerRole = 'owner' | 'delegator' | 'auditor';
 
 /** Linha completa do cartão: delegação recebida, delegação para baixo (filho) e contagem do checklist. */
@@ -45,6 +55,8 @@ export interface CardDto {
   title: string;
   description: string;
   dueDate: string | null;
+  /** Item 128: hora opcional do prazo ('HH:MM'). */
+  dueTime: string | null;
   isPrivate: boolean;
   completedAt: string | null;
   archivedAt: string | null;
@@ -93,10 +105,11 @@ export function toCardDto(r: any): CardDto {
     id: r.id,
     code: r.code,
     num: r.num,
-    color: r.color ?? null,
+    color: cardColor(r.color),
     title: r.title,
     description: r.description,
     dueDate: r.due_date,
+    dueTime: r.due_date && r.due_time ? String(r.due_time).slice(0, 5) : null,
     isPrivate: r.is_private,
     completedAt: r.completed_at,
     archivedAt: r.archived_at,

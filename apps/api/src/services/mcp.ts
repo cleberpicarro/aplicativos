@@ -101,6 +101,7 @@ const TOOLS = [
         titulo: { type: 'string', maxLength: 200, description: 'Novo título (opcional).' },
         descricao: { type: 'string', maxLength: 20000, description: 'Nova descrição, substitui a atual (opcional).' },
         prazo: { type: 'string', pattern: '^(\\d{4}-\\d{2}-\\d{2})?$', description: 'Novo prazo AAAA-MM-DD, ou "" para tirar o prazo (opcional).' },
+        hora: { type: 'string', pattern: '^(\\d{2}:\\d{2})?$', description: 'Hora do prazo HH:MM (24 h, Brasília), ou "" para tirar só a hora (opcional; precisa de prazo).' },
       },
       required: ['tarefa'],
       additionalProperties: false,
@@ -250,7 +251,7 @@ async function listTool(pool: Pool, actor: Actor, args: unknown) {
   if (!cards.length) return 'Nenhuma tarefa encontrada.';
   const lines = cards.slice(0, LIST_LIMIT).map((c) => {
     const parts = [c.boardName ? `${c.boardName}${'listName' in c && c.listName ? ` › ${c.listName}` : ''}` : 'Caixa de entrada'];
-    if (c.dueDate) parts.push(`prazo ${brDate(c.dueDate)}`);
+    if (c.dueDate) parts.push(`prazo ${brDate(c.dueDate)}${c.dueTime ? ` ${c.dueTime}` : ''}`);
     if (c.delegation) parts.push(`delegada por ${c.delegation.delegatorName}`);
     if (c.child) parts.push(c.child.status === 'DECLINED' ? `devolvida por ${c.child.ownerName}, aguardando sua decisão` : `delegada para ${c.child.ownerName}`);
     if (c.isPrivate) parts.push('privada');
@@ -266,6 +267,7 @@ const editSchema = z.object({
   titulo: z.string().trim().min(1, 'O título não pode ficar vazio.').max(200).optional(),
   descricao: z.string().max(20000).optional(),
   prazo: z.union([isoDate, z.literal('')]).optional(),
+  hora: z.union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, de 00:00 a 23:59.'), z.literal('')]).optional(),
 });
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -273,7 +275,7 @@ const INBOX = 'Caixa de entrada';
 
 /** Só tarefas da própria pessoa, não arquivadas: pelo link (id) ou pelo número, com o quadro para desempatar. */
 async function findOwnCard(db: Db, actor: Actor, ref: string, quadro?: string) {
-  const base = `SELECT c.id, c.num, c.title, c.due_date, b.name AS board_name FROM cards c
+  const base = `SELECT c.id, c.num, c.title, c.due_date, to_char(c.due_time, 'HH24:MI') AS due_time, b.name AS board_name FROM cards c
        LEFT JOIN lists l ON l.id = c.list_id LEFT JOIN boards b ON b.id = l.board_id
       WHERE c.owner_id = $1 AND c.archived_at IS NULL`;
   const byId = ref.match(UUID);
@@ -305,17 +307,22 @@ async function editTool(pool: Pool, actor: Actor, args: unknown) {
     const issue = parsed.error.issues[0];
     throw badRequest(`Dado inválido${issue?.path.length ? ` em ${issue.path.join('.')}` : ''}: ${issue?.message ?? ''}`.trim());
   }
-  const { tarefa, quadro, titulo, descricao, prazo } = parsed.data;
-  if (titulo === undefined && descricao === undefined && prazo === undefined) throw badRequest('Nada para mudar: informe título, descrição ou prazo.');
+  const { tarefa, quadro, titulo, descricao, prazo, hora } = parsed.data;
+  if (titulo === undefined && descricao === undefined && prazo === undefined && hora === undefined) throw badRequest('Nada para mudar: informe título, descrição, prazo ou hora.');
   return tx(pool, async (db) => {
     const card = await findOwnCard(db, actor, tarefa, quadro);
     const before: string | null = card.due_date ?? null;
+    const beforeTime: string | null = before ? card.due_time ?? null : null;
     const dueDate = prazo === undefined ? undefined : prazo === '' ? null : prazo;
-    await tasks.updateCard(db, actor, card.id, { title: titulo, description: descricao, dueDate });
+    const dueTime = hora === undefined ? undefined : hora === '' ? null : hora;
+    await tasks.updateCard(db, actor, card.id, { title: titulo, description: descricao, dueDate, dueTime });
+    const afterDate = dueDate === undefined ? before : dueDate;
+    const afterTime = afterDate ? (dueTime === undefined ? beforeTime : dueTime) : null;
+    const show = (d: string | null, t: string | null) => (d ? `${brDate(d)}${t ? ` ${t}` : ''}` : 'sem prazo');
     const changes: string[] = [];
     if (titulo !== undefined && titulo !== card.title) changes.push(`título “${card.title}” → “${titulo}”`);
     if (descricao !== undefined) changes.push('descrição atualizada');
-    if (dueDate !== undefined && dueDate !== before) changes.push(`prazo ${before ? brDate(before) : 'sem prazo'} → ${dueDate ? brDate(dueDate) : 'sem prazo'}`);
+    if (afterDate !== before || afterTime !== beforeTime) changes.push(`prazo ${show(before, beforeTime)} → ${show(afterDate, afterTime)}`);
     const head = `#${card.num} ${titulo ?? card.title} (${card.board_name ?? INBOX})`;
     return changes.length ? `Tarefa ${head} atualizada: ${changes.join('; ')}. ${link(card.id)}` : `Tarefa ${head} já estava assim; nada mudou. ${link(card.id)}`;
   });

@@ -7,6 +7,8 @@ export const DEFAULT_LISTS = ['A fazer', 'Fazendo', 'Feito'];
 
 /** Cores de fundo disponíveis para um quadro (item 12). Os tons de cada uma ficam no front-end. */
 export const BOARD_COLORS = ['azul', 'verde', 'amarelo', 'laranja', 'vermelho', 'roxo', 'rosa', 'cinza'] as const;
+/** Item 127: o cartão não pode ser vermelho (vermelho com letra branca é só o destaque de atrasada). */
+export const CARD_COLORS = BOARD_COLORS.filter((c) => c !== 'vermelho');
 
 export async function createBoard(db: Db, ownerId: string, name: string) {
   const clean = name.trim();
@@ -80,7 +82,7 @@ export async function sortList(db: Db, actor: Actor, listId: string, by: 'title'
   const order = {
     title: 'lower(c.title), c.seq',
     created: 'c.created_at, c.seq',
-    due: 'c.due_date NULLS LAST, c.seq',
+    due: 'c.due_date NULLS LAST, c.due_time NULLS LAST, c.seq',
   }[by];
   await db.query(
     `UPDATE cards SET position = o.n FROM (

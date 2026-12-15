@@ -4,6 +4,7 @@ import { badRequest, forbidden } from '../lib/errors.js';
 import type { Actor } from './actors.js';
 import { nextPosition } from './cards.js';
 import { BOARD_COLORS } from './boards.js';
+import { cardColor } from './cards.js';
 import { logEvent } from './events.js';
 import { isoDate } from '../lib/dates.js';
 
@@ -24,6 +25,8 @@ export const trelloImportSchema = z.object({
               title: z.string().trim().min(1).max(200),
               description: z.string().max(20000),
               dueDate: isoDate.nullable(),
+              // Item 128: hora do prazo, só no arquivo do SyncTasks.
+              dueTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null),
               completed: z.boolean(),
               // Item 62: só no arquivo do SyncTasks.
               isPrivate: z.boolean().default(false),
@@ -81,9 +84,9 @@ export async function importTrello(db: Db, actor: Actor, data: TrelloImport) {
         : c.description;
       const card = await one(
         db,
-        `INSERT INTO cards (owner_id, list_id, position, title, description, due_date, completed_at, created_by, source, is_private, color)
-         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN now() END, $1, $8, $9, $10) RETURNING id`,
-        [actor.id, list.id, j + 1, c.title, description, c.dueDate, c.completed, from === 'SyncTasks' ? 'arquivo' : 'trello', c.isPrivate, c.color],
+        `INSERT INTO cards (owner_id, list_id, position, title, description, due_date, due_time, completed_at, created_by, source, is_private, color)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8 THEN now() END, $1, $9, $10, $11) RETURNING id`,
+        [actor.id, list.id, j + 1, c.title, description, c.dueDate, c.dueDate ? c.dueTime : null, c.completed, from === 'SyncTasks' ? 'arquivo' : 'trello', c.isPrivate, cardColor(c.color)],
       );
       await logEvent(db, card.id, actor.id, 'imported', undefined, { source: from, board: data.boardName, list: listName });
       for (let k = 0; k < c.checklist.length; k++) {

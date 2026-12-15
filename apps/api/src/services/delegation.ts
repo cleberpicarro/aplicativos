@@ -1,7 +1,7 @@
 import { one, many, type Db } from '../lib/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isDirectReport, directReports, subWhere, type Actor } from './actors.js';
-import { loadCard, selectCards, nextPosition, cardRef, numOf } from './cards.js';
+import { loadCard, selectCards, nextPosition, cardRef, numOf, isLate } from './cards.js';
 import { ownList } from './boards.js';
 import { logEvent } from './events.js';
 import { notify } from './notify.js';
@@ -104,9 +104,10 @@ export async function delegate(db: Db, actor: Actor, cardId: string, input: { to
   const due = input.suggestedDue === undefined ? row.due_date : input.suggestedDue;
   const child = await one(
     db,
-    `INSERT INTO cards (owner_id, list_id, title, description, due_date, created_by)
-     VALUES ($1, NULL, $2, $3, $4, $5) RETURNING id, code, num, title`,
-    [input.toUserId, row.title, row.description, due, actor.id],
+    `INSERT INTO cards (owner_id, list_id, title, description, due_date, due_time, created_by)
+     VALUES ($1, NULL, $2, $3, $4, $5, $6) RETURNING id, code, num, title`,
+    // Item 128: a hora do prazo vai junto quando a data sugerida é a mesma da tarefa de origem.
+    [input.toUserId, row.title, row.description, due, due && due === row.due_date ? row.due_time : null, actor.id],
   );
   const noPass = !!input.noPass;
   const del = await one(
@@ -381,7 +382,8 @@ export async function redelegate(db: Db, actor: Actor, delegationId: string, inp
     [d.id, due, noPass],
   );
   await db.query(
-    `UPDATE cards SET owner_id = $2, list_id = NULL, transferred_from_id = NULL, completed_at = NULL, due_date = $3, color = NULL, updated_at = now() WHERE id = $1`,
+    `UPDATE cards SET owner_id = $2, list_id = NULL, transferred_from_id = NULL, completed_at = NULL, due_date = $3,
+       due_time = CASE WHEN $3::date IS NOT DISTINCT FROM due_date THEN due_time END, color = NULL, updated_at = now() WHERE id = $1`,
     [card.id, input.toUserId, due],
   );
   const to = await one(db, 'SELECT name FROM users WHERE id = $1', [input.toUserId]);
@@ -482,7 +484,7 @@ export async function delegationsOverview(db: Db, actor: Actor, includeArchived:
     db,
     `d.delegator_id = $1 ${includeArchived ? '' : 'AND c.archived_at IS NULL'}`,
     [actor.id],
-    'c.due_date NULLS LAST, c.seq',
+    'c.due_date NULLS LAST, c.due_time NULLS LAST, c.seq',
   );
   const reports = await directReports(db, actor.id);
   const people = new Map<string, { id: string; name: string; roleTitle: string; direct: boolean }>();
@@ -504,7 +506,9 @@ export async function delegationsOverview(db: Db, actor: Actor, includeArchived:
       )
     : [];
   const own = new Map(ownCounts.map((r) => [r.owner_id, r.n]));
-  const today = (await one(db, `SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS d`))!.d as string;
+  const clock = (await one(db, `SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS d, to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') AS t`))!;
+  const today = clock.d as string;
+  const now = clock.t as string;
 
   const groups = [...people.values()].map((p) => {
     const tasks = cards.filter((c) => c.ownerId === p.id);
@@ -514,7 +518,7 @@ export async function delegationsOverview(db: Db, actor: Actor, includeArchived:
       person: p,
       counts: {
         open: open.length,
-        late: open.filter((c) => c.dueDate && c.dueDate < today).length,
+        late: open.filter((c) => isLate(c, today, now)).length,
         awaitingAck: active.filter((c) => c.delegation!.status === 'AWAITING_ACK').length,
         declined: active.filter((c) => c.delegation!.status === 'DECLINED').length,
         own: own.get(p.id) ?? 0,
@@ -523,5 +527,5 @@ export async function delegationsOverview(db: Db, actor: Actor, includeArchived:
     };
   });
   const needAction = cards.filter((c) => !c.archivedAt && ['AWAITING_ACK', 'DECLINED'].includes(c.delegation!.status));
-  return { today, needAction, groups: groups.filter((g) => g.person.direct || g.tasks.length) };
+  return { today, now, needAction, groups: groups.filter((g) => g.person.direct || g.tasks.length) };
 }

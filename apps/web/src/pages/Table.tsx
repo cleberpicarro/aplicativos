@@ -140,7 +140,7 @@ export function cellView(r: Row, col: Column, today: string) {
       </span>
     );
     case 'where': return <span className="muted">{whereText(r)}</span>;
-    case 'due': return <Due date={r.dueDate} done={!!r.completedAt} today={today} />;
+    case 'due': return <Due date={r.dueDate} time={r.dueTime} done={!!r.completedAt} today={today} />;
     case 'status': return <span className={`st ${r.archivedAt ? 'arch' : r.completedAt ? 'done' : 'open'}`}><span className="dot" />{statusText(r)}</span>;
     case 'delegation': {
       const d = delegationText(r);

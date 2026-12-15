@@ -83,7 +83,7 @@ function CardLine({ card, today, extra }: { card: Card; today: string; extra?: s
       <CardStatusIcon card={card} />
       <span className="t">{card.title}</span>
       <span className="o">{card.ownerName}</span>
-      {extra ? <span className="d">{extra}</span> : <Due date={card.dueDate} today={today} />}
+      {extra ? <span className="d">{extra}</span> : <Due date={card.dueDate} time={card.dueTime} today={today} />}
     </button>
   );
 }

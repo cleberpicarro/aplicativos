@@ -334,7 +334,7 @@ Desde o item 37 (09/10/2026), o código que aparece é **só um número, com num
 | `ACKED` | arquivo | Ciente dado, tarefa arquivada | neutra |
 | `CANCELED` | x | Cancelada pelo delegador | neutra |
 
-"Atrasada" não é um estado: é uma condição (`prazo < hoje` e tarefa não concluída). Aparece em **vermelho** no prazo.
+"Atrasada" não é um estado: é uma condição (`prazo < hoje`, ou prazo hoje com hora que já passou, item 128, e tarefa não concluída). Aparece em **vermelho** no prazo.
 
 ### 9.2 Transições
 
@@ -538,7 +538,7 @@ No topo de cada tela: título, campo de **busca** (texto ou código) e controle 
 
 - **Linha de cima** (item 79): com quem está, **Criada por [nome] em dd/mm/aaaa** (quem criou a tarefa de origem, subindo pelas delegações) e, numa tarefa recebida, **Delegada por [nome] em dd/mm/aaaa** (quem delegou por último; na redelegada, a data da redelegação). Quem estava antes e devolveu não aparece.
 - **Seguidores** (item 81, 11.2a).
-- Título editável, número (#12), status **com texto**, botão **Cor** (item 38: 8 cores + Sem cor; o cartão fica todo dessa cor no quadro, em tom sólido médio com texto escuro no tema claro e branco no escuro, item 40; só o dono vê e muda, não entra no log) e prazo.
+- Título editável, número (#12), status **com texto**, botão **Cor** (item 38: 7 cores + Sem cor, sem vermelho desde o item 127, que também põe a mesma escolha no **⋯** do cartão; cartão que já era vermelho aparece e é exportado como laranja; o cartão fica todo dessa cor no quadro, em tom sólido médio com texto escuro no tema claro e branco no escuro, item 40; só o dono vê e muda, não entra no log) e prazo, com **Hora (opcional)** abaixo da data (item 128: com hora, a tarefa de hoje atrasa quando a hora passa; mudar a data mantém a hora, tirar a data tira a hora; ao delegar com a mesma data, a hora vai junto).
 - Descrição.
 - Prazo. Quando é uma delegação, mostra também o prazo sugerido original.
 - **Prioridade** (item 85, RN-05c): “[N] de [total]” na fase em que a tarefa está; digitar outra posição e teclar Enter muda o quadro e fica no log. Só para quem tem a tarefa e só no quadro.
@@ -691,6 +691,7 @@ Restrição: `manager.level = level - 1`, validada na aplicação e em trigger.
 | title | varchar(200) | |
 | description | text | |
 | due_date | date null | |
+| due_time | time null | item 128: hora opcional do prazo; só vale com due_date |
 | is_private | boolean | proibido `true` quando há delegação recebida |
 | completed_at | timestamptz null | |
 | archived_at | timestamptz null | |

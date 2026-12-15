@@ -208,6 +208,12 @@ describe('conector para assistentes (item 65)', () => {
     expect(card.dueDate).toBe(day(5));
     const ev = await ctx.pool.query(`SELECT after FROM card_events WHERE card_id = $1 AND type = 'due_changed' ORDER BY id DESC LIMIT 1`, [id]);
     expect(ev.rows[0].after.dueDate).toBe(day(5));
+    // Item 128: hora do prazo pelo assistente; aparece no ver_tarefas.
+    const rh = await tool(t, 'editar_tarefa', { tarefa: id, hora: '15:00' });
+    expect(rh.isError).toBeFalsy();
+    expect(rh.content[0].text).toContain(`→ ${day(5).slice(8, 10)}/${day(5).slice(5, 7)}/${day(5).slice(0, 4)} 15:00`);
+    expect((await call('func', 'GET', `/api/cards/${id}`)).body.card.dueTime).toBe('15:00');
+    expect((await tool(t, 'editar_tarefa', { tarefa: id, hora: '25:00' })).isError).toBe(true);
 
     const r2 = await tool(t, 'editar_tarefa', { tarefa: `http://x/#/tarefa/${id}`, titulo: 'Reunião sobre as datas', descricao: 'Com a equipe', prazo: '' });
     expect(r2.isError).toBeFalsy();
