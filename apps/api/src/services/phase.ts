@@ -57,7 +57,7 @@ export type BulkInput =
   | { action: 'complete' | 'uncomplete' | 'archive' | 'unarchive' | 'discard'; ids: string[] }
   | { action: 'move'; ids: string[]; listId: string; place: 'top' | 'end' }
   | { action: 'place'; items: { id: string; listId: string; position: number }[] }
-  | { action: 'due'; items: { id: string; dueDate: string | null }[] }
+  | { action: 'due'; items: { id: string; dueDate: string | null; dueTime?: string | null }[] }
   | { action: 'color'; items: { id: string; color: string | null }[] };
 
 export interface BulkResult {
@@ -121,7 +121,7 @@ export async function bulk(db: Db, actor: Actor, input: BulkInput): Promise<Bulk
       for (const it of input.items) await each(it.id, () => tasks.moveCard(db, actor, it.id, it.listId, it.position));
       break;
     case 'due':
-      for (const it of input.items) await each(it.id, () => tasks.updateCard(db, actor, it.id, { dueDate: it.dueDate }));
+      for (const it of input.items) await each(it.id, () => tasks.updateCard(db, actor, it.id, { dueDate: it.dueDate, dueTime: it.dueTime }));
       break;
     case 'color':
       for (const it of input.items) await each(it.id, () => tasks.updateCard(db, actor, it.id, { color: it.color }));

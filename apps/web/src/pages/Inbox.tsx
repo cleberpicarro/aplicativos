@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post, type Card } from '../lib/api';
 import { go } from '../lib/router';
-import { Avatar, CardStatusIcon, Due, useMe, useToast } from '../components/ui';
+import { Avatar, CardStatusIcon, Due, useMe, useToast, useMinuteTick } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { TIPS, cardNo, dueTone, firstName, plural, shortDate } from '../lib/format';
 import { BookmarkletButton } from './Capture';
@@ -20,6 +20,7 @@ function origin(c: Card) {
 const discardable = (c: Card) => !c.delegation;
 
 export function InboxPage() {
+  useMinuteTick();
   const me = useMe().data!;
   const q = useQuery({ queryKey: ['inbox'], queryFn: () => get<Card[]>('/inbox'), refetchInterval: 30_000 });
   const [accepting, setAccepting] = useState<Card | null>(null);
@@ -120,7 +121,7 @@ export function InboxPage() {
                 </div>
                 <span className="person" title={`${how} ${from}`.trim()}>{web ? <span className="ico"><Icon name="inbox" /></span> : <Avatar name={from} />}<span>{from}</span></span>
                 <span className="code">{cardNo(c.num)}</span>
-                <Due date={c.dueDate} today={me.today} />
+                <Due date={c.dueDate} time={c.dueTime} today={me.today} />
                 <div className="acts">
                   <span className="split">
                     <button className="b pri" title={acceptPlace() ? `Aceitar em “${acceptPlace()!.label}” (o último lugar usado)` : TIPS.accept} onClick={() => accept(c)}>Aceitar</button>

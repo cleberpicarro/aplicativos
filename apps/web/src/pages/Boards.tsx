@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject, type DragEvent, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, patch, post, type Board, type Card } from '../lib/api';
 import { go, useRoute } from '../lib/router';
 import { repeatLabel, cardNo, dueTone, firstName } from '../lib/format';
-import { CardStatusIcon, Dialog, Due, Menu, TipIcon, ErrorText, useMe, useToast } from '../components/ui';
+import { CardStatusIcon, Dialog, Due, Menu, TipIcon, ErrorText, useMe, useMinuteTick, useToast } from '../components/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icons';
 import { ConfirmDialog, NameDialog, useAction } from '../components/dialogs';
@@ -12,7 +12,8 @@ import { asSingle, MAX_BATCH, MAX_TITLE, splitLines } from '../lib/lines';
 import { FilterBar, useTaskFilter } from '../components/TaskFilter';
 import { addPendingCard, changeCard, isPending } from '../lib/optimistic';
 import { NEW_TASK_EVENT, takeNewTaskRequest } from '../lib/shortcuts';
-import { CardPeek, setDragActive, useFitMeta, usePeek } from '../components/CardPeek';
+import { CardPeek, copyText, setDragActive, useFitMeta, usePeek } from '../components/CardPeek';
+import { createPortal } from 'react-dom';
 import { PhaseView } from './Phase';
 
 const STORE_KEY = 'synctasks.board';
@@ -40,6 +41,8 @@ export const BOARD_COLORS: { id: string; label: string }[] = [
   { id: 'azul', label: 'Azul' }, { id: 'verde', label: 'Verde' }, { id: 'amarelo', label: 'Amarelo' }, { id: 'laranja', label: 'Laranja' },
   { id: 'vermelho', label: 'Vermelho' }, { id: 'roxo', label: 'Roxo' }, { id: 'rosa', label: 'Rosa' }, { id: 'cinza', label: 'Cinza' },
 ];
+/** Item 127: cores do cartão. Sem vermelho: vermelho com letra branca fica só para o destaque de atrasada. */
+export const CARD_COLORS = BOARD_COLORS.filter((c) => c.id !== 'vermelho');
 
 /** Item 24: fundo da área de trabalho. Os tons de cada cor, nos dois temas, estão em styles.css (.ws-*). */
 export const WORKSPACE_COLORS: { id: string; label: string }[] = [
@@ -335,6 +338,8 @@ function Kanban({ board, today, zoom, match, wide, onExpand, onNewList }: {
   const { run, error } = useAction();
   const qc = useQueryClient();
   const toast = useToast();
+  // Item 128: a tarefa de hoje com hora fica atrasada quando a hora passa; redesenha o quadro a cada minuto.
+  useMinuteTick();
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<DropAt>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -659,23 +664,60 @@ function Tile({ card, today, dragging, onDragStart, onDragEnd, onDragOver, onDro
   };
   const self = useRef<HTMLElement>(null);
   const meta = useRef<HTMLDivElement>(null);
-  const peek = usePeek(self, pending || dragging);
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<DOMRect | null>(null);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const peek = usePeek(self, pending || dragging || !!menu);
+  // Item 126: o copiar fica no fim do título e aparece só com o mouse sobre a tarefa ou sobre o balão.
+  const [hot, setHot] = useState(false);
+  const showCopy = !pending && !dragging && (hot || !!peek.rect);
+  const [copyAt, setCopyAt] = useState<{ left: number; top: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+  useLayoutEffect(() => {
+    if (showCopy && titleRef.current && self.current) setCopyAt(endOfTitle(titleRef.current, self.current));
+  }, [showCopy, card.title]);
+  const copyTitle = async () => {
+    if (!(await copyText(card.title))) return;
+    setCopied(true);
+    window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
+  };
   useFitMeta(meta, [card]);
   const child = card.child && card.child.status !== 'CANCELED' ? card.child : null;
   return (
     <article ref={self} data-id={pending ? undefined : card.id} aria-busy={pending || undefined}
       className={`kc${done ? ' done' : ''}${dragging ? ' dragging' : ''}${pending ? ' pending' : ''}${card.color ? ` painted bc-${card.color}` : ''}${dueTone(card, today)}`} draggable={!pending}
-      onDragStart={(e) => { peek.close(); setDragActive(true); onDragStart(e); }} onDragEnd={() => { setDragActive(false); onDragEnd(); }}
-      onDragOver={onDragOver} onDrop={onDrop} {...peek.handlers}>
+      onDragStart={(e) => { peek.close(); setHot(false); setDragActive(true); onDragStart(e); }} onDragEnd={() => { setHot(false); setDragActive(false); onDragEnd(); }}
+      onDragOver={onDragOver} onDrop={onDrop} {...peek.handlers}
+      onMouseEnter={() => { setHot(true); peek.handlers.onMouseEnter(); }}
+      onMouseLeave={(e) => { setHot(false); peek.handlers.onMouseLeave(e); }}
+      onFocus={() => setHot(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHot(false); }}>
       <button className={`ck${done ? ' on' : ''}`} onClick={toggle} disabled={!canToggle} aria-label={done ? `Desfazer conclusão de ${card.title}` : `Concluir ${card.title}`}>
         {done && <Icon name="check" />}
       </button>
       {/* Item 61: o título inteiro aparece no balão (CardPeek), por isso o cartão não usa mais a dica comum do navegador. */}
-      <button className="t" onClick={() => go(`/tarefa/${card.id}`)} disabled={pending}>{card.title}</button>
+      <button ref={titleRef} className="t" onClick={() => go(`/tarefa/${card.id}`)} disabled={pending}>{card.title}</button>
+      {showCopy && copyAt && (
+        <button type="button" className={`kc-copy${copied ? ' on' : ''}`} style={copyAt} onMouseDown={(e) => e.stopPropagation()}
+          onClick={copyTitle} aria-label={`Copiar o título de ${card.title}`} title={copied ? 'Copiado' : 'Copiar o título'} draggable={false}>
+          <Icon name={copied ? 'check' : 'copy'} />
+        </button>
+      )}
+      {/* Item 127: menu ⋯ no canto do cartão, para trocar a cor sem abrir a tarefa. */}
+      {!pending && (
+        <button ref={menuBtn} type="button" className={`kc-menu${menu ? ' open' : ''}`} aria-label={`Mais ações de ${card.title}`} aria-haspopup="true" aria-expanded={!!menu}
+          onMouseDown={(e) => e.stopPropagation()} draggable={false}
+          onClick={(e) => { peek.close(); setMenu(menu ? null : e.currentTarget.getBoundingClientRect()); }}>
+          <Icon name="dots" />
+        </button>
+      )}
+      {menu && <CardMenu card={card} at={menu} anchor={menuBtn} onClose={() => setMenu(null)} />}
       {/* Item 60: uma linha só. Primeiro o que importa (número, prazo, De/Para, situação); as opcionais (data-opt) saem se não couberem. */}
       <div className="meta" ref={meta}>
         <span className="code">{pending ? 'criando…' : cardNo(card.num)}</span>
-        <Due date={card.dueDate} done={done} today={today} />
+        <Due date={card.dueDate} time={card.dueTime} done={done} today={today} />
         {/* Opção A do ícone de delegada: etiqueta com o nome (roxa = recebida de alguém; verde-azulada = você delegou). */}
         {/* U10 da revisão geral: recebida e delegada de novo mostra só o “Para”, que é o que você acompanha; o “De” fica no balão. */}
         {d && !child && <span className="dtag from" title={`Delegada por ${d.delegatorName}`}><Icon name="into" /><span className="nm">De {firstName(d.delegatorName)}</span></span>}
@@ -695,8 +737,71 @@ function Tile({ card, today, dragging, onDragStart, onDragEnd, onDragOver, onDro
           </button>
         )}
       </div>
-      {peek.rect && <CardPeek card={card} rect={peek.rect} today={today} />}
+      {peek.rect && <CardPeek card={card} rect={peek.rect} today={today} box={peek.box} />}
     </article>
+  );
+}
+
+/**
+ * Item 126: onde fica o fim do título (última linha visível), em relação ao cartão. Se o título for cortado em 2 linhas,
+ * fica no fim da 2ª linha. Na 1ª linha, não encosta no ⋯ do canto.
+ */
+const COPY_W = 20;
+const MENU_W = 26;
+function endOfTitle(t: HTMLElement, kc: HTMLElement): { left: number; top: number } {
+  const k = kc.getBoundingClientRect();
+  const tb = t.getBoundingClientRect();
+  // O quadro pode ter zoom (CSS zoom): as medidas da tela vêm ampliadas; a posição dentro do cartão, não.
+  const z = kc.offsetWidth ? k.width / kc.offsetWidth : 1;
+  const range = document.createRange();
+  range.selectNodeContents(t);
+  const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.bottom <= tb.bottom + 1);
+  range.detach?.();
+  const last = rects[rects.length - 1];
+  const lineH = last ? last.height : tb.height;
+  const top = ((last ? last.top : tb.top) - k.top + lineH / 2) / z - COPY_W / 2 - 2;
+  const firstLine = !last || last.top - tb.top < lineH / 2;
+  const max = kc.offsetWidth - COPY_W - (firstLine ? MENU_W + 4 : 4) - 2;
+  const left = Math.min(max, ((last ? last.right : tb.left) - k.left) / z + 3) - 2; // -2: a borda do cartão
+  return { left: Math.max(0, left), top: Math.max(0, top) };
+}
+
+/** Item 127: menu do ⋯ do cartão. Por enquanto só a cor (vermelho fica de fora: é do destaque de atrasada). */
+function CardMenu({ card, at, anchor, onClose }: { card: Card; at: DOMRect; anchor: RefObject<HTMLElement>; onClose: () => void }) {
+  const { run } = useAction();
+  const qc = useQueryClient();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Clicar no próprio ⋯ fecha pelo clique dele (senão fecharia aqui e abriria de novo).
+    const out = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !anchor.current?.contains(t)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    document.addEventListener('mousedown', out, true);
+    document.addEventListener('keydown', esc, true);
+    window.addEventListener('scroll', onClose, true);
+    return () => { document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', esc, true); window.removeEventListener('scroll', onClose, true); };
+  }, [onClose, anchor]);
+  const pick = async (c: string | null) => {
+    onClose();
+    if (c !== card.color) await run(() => patch(`/cards/${card.id}`, { color: c }), c ? 'Cor do cartão alterada.' : 'Cartão sem cor.', { optimistic: () => changeCard(qc, card.id, { color: c }), scope: 'card' });
+  };
+  const W = 248;
+  const left = Math.max(8, Math.min(at.right - W, window.innerWidth - W - 8));
+  const top = at.bottom + 4;
+  return createPortal(
+    <div ref={box} className="kc-pop" role="dialog" aria-label={`Cor do cartão ${card.title}`} style={{ left, top, width: W }}
+      onMouseDown={(e) => e.stopPropagation()}>
+      <div className="h">Cor do cartão</div>
+      <div className="kc-sw" role="radiogroup" aria-label="Cor do cartão">
+        <button role="radio" aria-checked={!card.color} className="sw-opt" onClick={() => pick(null)}><span className="swatch big none" aria-hidden="true" />Sem cor</button>
+        {CARD_COLORS.map((c) => (
+          <button key={c.id} role="radio" aria-checked={card.color === c.id} className="sw-opt" onClick={() => pick(c.id)}>
+            <span className={`swatch big card-tone bc-${c.id}`} aria-hidden="true" />{c.label}
+          </button>
+        ))}
+      </div>
+      <p className="hint">Vermelho com letra branca fica só para tarefa atrasada.</p>
+    </div>,
+    document.body,
   );
 }
 

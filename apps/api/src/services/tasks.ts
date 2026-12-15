@@ -2,18 +2,21 @@ import { one, many, type Db } from '../lib/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { subWhere, type Actor } from './actors.js';
 import { loadCard, nextPosition, cardRef, numOf, isDiscarded } from './cards.js';
-import { BOARD_COLORS, ownList } from './boards.js';
+import { CARD_COLORS, ownList } from './boards.js';
 import { logEvent } from './events.js';
 import { notify } from './notify.js';
 import { openChildOf, settleNotices } from './delegation.js';
 
 const OPEN = ['PENDING_ACCEPT', 'IN_PROGRESS', 'AWAITING_ACK'];
 
-function fmtDate(d: string | null) {
+function fmtDate(d: string | null, time?: string | null) {
   if (!d) return 'sem prazo';
   const [y, m, day] = d.split('-');
-  return `${day}/${m}/${y}`;
+  return `${day}/${m}/${y}${time ? ` ${time}` : ''}`;
 }
+
+/** Item 128: hora do prazo como 'HH:MM' (o banco devolve 'HH:MM:SS'); sem data, a hora não vale. */
+export const hm = (date: string | null | undefined, time: string | null | undefined): string | null => (date && time ? time.slice(0, 5) : null);
 
 export async function createCard(db: Db, actor: Actor, listId: string, title: string, description = '') {
   const clean = title.trim();
@@ -74,6 +77,8 @@ export interface CardPatch {
   title?: string;
   description?: string;
   dueDate?: string | null;
+  /** Item 128: hora opcional do prazo ('HH:MM'); null tira a hora. */
+  dueTime?: string | null;
   isPrivate?: boolean;
   color?: string | null;
   /** Item 103: null tira a repetição. */
@@ -95,16 +100,23 @@ export async function updateCard(db: Db, actor: Actor, cardId: string, patch: Ca
     await db.query('UPDATE cards SET description = $2, updated_at = now() WHERE id = $1', [cardId, patch.description]);
     await logEvent(db, cardId, actor.id, 'description_changed', { description: row.description }, { description: patch.description });
   }
-  if (patch.dueDate !== undefined && patch.dueDate !== row.due_date) {
-    await db.query('UPDATE cards SET due_date = $2, updated_at = now() WHERE id = $1', [cardId, patch.dueDate]);
-    await logEvent(db, cardId, actor.id, 'due_changed', { dueDate: row.due_date }, { dueDate: patch.dueDate });
+  // Item 128: data e hora do prazo mudam juntas. Tirar a data tira a hora; mudar só a data mantém a hora.
+  const beforeTime = hm(row.due_date, row.due_time);
+  const newDate = patch.dueDate !== undefined ? patch.dueDate : row.due_date;
+  if (patch.dueTime && !newDate) throw badRequest('Escolha a data do prazo antes da hora.');
+  const newTime = newDate ? (patch.dueTime !== undefined ? patch.dueTime : beforeTime) : null;
+  if (newDate !== row.due_date || newTime !== beforeTime) {
+    await db.query('UPDATE cards SET due_date = $2, due_time = $3, updated_at = now() WHERE id = $1', [cardId, newDate, newTime]);
+    const withTime = beforeTime || newTime;
+    await logEvent(db, cardId, actor.id, 'due_changed', { dueDate: row.due_date, ...(withTime ? { dueTime: beforeTime } : {}) }, { dueDate: newDate, ...(withTime ? { dueTime: newTime } : {}) });
     if (row.d_id && OPEN.includes(row.d_status)) {
-      await notify(db, row.d_delegator_id, 'due_changed', `${actor.name.split(' ')[0]} alterou o prazo para ${fmtDate(patch.dueDate)} (antes ${fmtDate(row.due_date)})`, cardRef(row));
+      await notify(db, row.d_delegator_id, 'due_changed', `${actor.name.split(' ')[0]} alterou o prazo para ${fmtDate(newDate, newTime)} (antes ${fmtDate(row.due_date, beforeTime)})`, cardRef(row));
     }
   }
   // Item 38: a cor do cartão é só aparência e só de quem tem a tarefa: não entra no log.
   if (patch.color !== undefined && patch.color !== row.color) {
-    if (patch.color !== null && !(BOARD_COLORS as readonly string[]).includes(patch.color)) throw badRequest('Cor inválida.');
+    // Item 127: vermelho não é cor de cartão (fica só para o destaque de atrasada).
+    if (patch.color !== null && !(CARD_COLORS as readonly string[]).includes(patch.color)) throw badRequest('Cor inválida.');
     await db.query('UPDATE cards SET color = $2 WHERE id = $1', [cardId, patch.color]);
   }
   if (patch.repeat !== undefined) await setRepeat(db, actor, row, patch.repeat);
@@ -263,9 +275,9 @@ async function createRepeat(db: Db, actor: Actor, row: any) {
   if (!listId) return null;
   const c = await one(
     db,
-    `INSERT INTO cards (owner_id, list_id, position, title, description, created_by, due_date, color, is_private, repeat_kind, repeat_n)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, code, num, title, due_date`,
-    [row.owner_id, listId, row.position - 0.5, row.title, row.description, actor.id, due, row.color, row.is_private, row.repeat_kind, row.repeat_n],
+    `INSERT INTO cards (owner_id, list_id, position, title, description, created_by, due_date, due_time, color, is_private, repeat_kind, repeat_n)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, code, num, title, due_date`,
+    [row.owner_id, listId, row.position - 0.5, row.title, row.description, actor.id, due, hm(row.due_date, row.due_time), row.color, row.is_private, row.repeat_kind, row.repeat_n],
   );
   await db.query(
     `INSERT INTO checklist_items (card_id, text, done, position) SELECT $2, text, false, position FROM checklist_items WHERE card_id = $1`,

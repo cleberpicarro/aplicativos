@@ -1,6 +1,6 @@
 import { many, type Db } from '../lib/db.js';
 import type { Actor } from './actors.js';
-import type { CardDto } from './cards.js';
+import { isLate, type CardDto } from './cards.js';
 import { delegationsOverview } from './delegation.js';
 
 const DAY = 86_400_000;
@@ -16,22 +16,23 @@ function addDays(date: string, n: number): string {
  */
 export async function dashboard(db: Db, actor: Actor) {
   const ov = await delegationsOverview(db, actor, false);
-  const { today } = ov;
+  const { today, now: nowHm } = ov;
+  const late = (c: CardDto) => isLate(c, today, nowHm);
   const in7 = addDays(today, 7);
   const isOpen = (c: CardDto) => ['PENDING_ACCEPT', 'IN_PROGRESS'].includes(c.delegation!.status);
   const all = ov.groups.flatMap((g) => g.tasks);
 
   const people = ov.groups.map((g) => {
     const open = g.tasks.filter(isOpen);
-    const late = open.filter((c) => c.dueDate && c.dueDate < today).length;
-    const dueSoon = open.filter((c) => c.dueDate && c.dueDate >= today && c.dueDate <= in7).length;
+    const lateN = open.filter(late).length;
+    const dueSoon = open.filter((c) => c.dueDate && !late(c) && c.dueDate >= today && c.dueDate <= in7).length;
     return {
       id: g.person.id,
       name: g.person.name,
       roleTitle: g.person.roleTitle,
-      onTime: open.length - late - dueSoon,
+      onTime: open.length - lateN - dueSoon,
       dueSoon,
-      late,
+      late: lateN,
       own: g.counts.own,
     };
   });
@@ -39,16 +40,16 @@ export async function dashboard(db: Db, actor: Actor) {
   const openCards = all.filter(isOpen);
   const summary = {
     open: openCards.length,
-    late: openCards.filter((c) => c.dueDate && c.dueDate < today).length,
+    late: openCards.filter(late).length,
     awaitingAck: all.filter((c) => c.delegation!.status === 'AWAITING_ACK').length,
     declined: all.filter((c) => c.delegation!.status === 'DECLINED').length,
   };
 
   const days = Array.from({ length: 14 }, (_, i) => {
     const date = addDays(today, i);
-    return { date, cards: openCards.filter((c) => c.dueDate === date) };
+    return { date, cards: openCards.filter((c) => c.dueDate === date && !late(c)) };
   });
-  const overdue = openCards.filter((c) => c.dueDate && c.dueDate < today).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
+  const overdue = openCards.filter(late).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
 
   // Há quanto tempo cada delegação está parada.
   const timing = await many(

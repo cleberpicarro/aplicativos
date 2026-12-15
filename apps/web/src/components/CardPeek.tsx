@@ -1,19 +1,32 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card } from '../lib/api';
-import { STATUS, daysBetween, delegationKey, fullDate, statusOf } from '../lib/format';
+import { STATUS, daysBetween, delegationKey, fullDate, isLateDue, statusOf } from '../lib/format';
 import { Icon } from './Icons';
 import { Linked } from './Linked';
 
 /* Item 61: parar o mouse 0,5 s sobre o cartão abre um balão com a tarefa completa (título, descrição,
    com quem está, prazo e checklist). Só no computador; mostra só o que o quadro já tem, sem esperar o servidor.
-   Itens 70 e 71: o balão fica aberto enquanto o mouse vai do cartão até ele, e tem links clicáveis e um botão de copiar. */
+   Itens 70 e 71: o balão fica aberto enquanto o mouse vai do cartão até ele, e tem links clicáveis e um botão de copiar.
+   Item 126: o balão fica aberto, sem limite de tempo, enquanto o mouse estiver no cartão, no balão ou na faixa entre os dois
+   (com a altura do cartão). Saindo de tudo, fecha logo. */
 
 const DELAY = 500;
 const WIDTH = 320;
 const GAP = 8;
-/** Tempo para o mouse atravessar o espaço entre o cartão e o balão sem ele sumir. */
-const GRACE = 300;
+/** Item 126: folga depois que o mouse sai da área do cartão + balão (para não piscar num tremido de mão). */
+const GRACE = 150;
+/** Folga em pixels em volta da área (bordas e o espaço de 8 px entre o cartão e o balão). */
+const SLACK = 4;
+
+type Box = { left: number; right: number; top: number; bottom: number };
+const within = (r: Box, x: number, y: number) => x >= r.left - SLACK && x <= r.right + SLACK && y >= r.top - SLACK && y <= r.bottom + SLACK;
+
+/** Item 126: o mouse está no cartão, no balão ou na faixa entre os dois (da altura do cartão)? */
+export function inPeekZone(card: Box, peek: Box, x: number, y: number): boolean {
+  const bridge = { left: Math.min(card.right, peek.right), right: Math.max(card.left, peek.left), top: card.top, bottom: card.bottom };
+  return within(card, x, y) || within(peek, x, y) || within(bridge, x, y);
+}
 
 /** Enquanto um cartão é arrastado, nenhum balão abre (vale para todos os cartões). */
 let dragActive = false;
@@ -30,13 +43,36 @@ const canHover = () => typeof window !== 'undefined' && !!window.matchMedia?.('(
 
 export function usePeek(ref: RefObject<HTMLElement>, disabled: boolean) {
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const timer = useRef<number>();
   const leave = useRef<number>();
-  const close = () => { window.clearTimeout(timer.current); window.clearTimeout(leave.current); setRect(null); };
+  const unwatch = useRef<(() => void) | null>(null);
+  const stopWatch = () => { unwatch.current?.(); unwatch.current = null; window.clearTimeout(leave.current); };
+  const close = () => { window.clearTimeout(timer.current); stopWatch(); setRect(null); };
   const arm = () => {
     window.clearTimeout(timer.current);
     if (disabled || dragActive || !canHover()) return;
     timer.current = window.setTimeout(() => { if (!dragActive && ref.current) setRect(ref.current.getBoundingClientRect()); }, DELAY);
+  };
+  // Item 126: saiu do cartão (e do balão) com o balão aberto: segue o mouse; fora da área toda, fecha.
+  const watch = (x: number, y: number) => {
+    stopWatch();
+    const inside = (px: number, py: number) => {
+      const c = ref.current?.getBoundingClientRect();
+      const b = box.current?.getBoundingClientRect();
+      return !!c && !!b && inPeekZone(c, b, px, py);
+    };
+    const check = (px: number, py: number) => {
+      window.clearTimeout(leave.current);
+      if (!inside(px, py)) leave.current = window.setTimeout(close, GRACE);
+    };
+    const move = (e: MouseEvent) => check(e.clientX, e.clientY);
+    // Mouse saiu da janela: fecha.
+    const out = (e: MouseEvent) => { if (!e.relatedTarget) { window.clearTimeout(leave.current); leave.current = window.setTimeout(close, GRACE); } };
+    document.addEventListener('mousemove', move, true);
+    document.addEventListener('mouseout', out, true);
+    unwatch.current = () => { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseout', out, true); };
+    check(x, y);
   };
   useEffect(() => {
     if (!rect) return;
@@ -47,31 +83,35 @@ export function usePeek(ref: RefObject<HTMLElement>, disabled: boolean) {
     window.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', key, true); };
   }, [rect]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { window.clearTimeout(timer.current); window.clearTimeout(leave.current); }, []);
+  useEffect(() => () => { window.clearTimeout(timer.current); stopWatch(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     rect,
+    box,
     close,
     handlers: {
       // O balão é filho do cartão no React: entrar nele conta como continuar no cartão.
-      onMouseEnter: () => { window.clearTimeout(leave.current); if (!rect) arm(); },
+      onMouseEnter: () => { stopWatch(); if (!rect) arm(); },
       // “Mouse parado”: cada movimento recomeça a contagem até o balão abrir.
       onMouseMove: () => { if (!rect) arm(); },
-      onMouseLeave: () => { window.clearTimeout(timer.current); window.clearTimeout(leave.current); leave.current = window.setTimeout(() => setRect(null), GRACE); },
+      onMouseLeave: (e: { clientX: number; clientY: number }) => {
+        window.clearTimeout(timer.current);
+        if (rect) watch(e.clientX, e.clientY);
+      },
       onMouseDown: close,
     },
   };
 }
 
-function dueText(date: string, today: string, done: boolean) {
+function dueText(date: string, time: string | null, today: string, done: boolean) {
   const n = daysBetween(today, date);
-  if (done || n > 1) return `Prazo: ${fullDate(date)}${!done && n > 1 ? ` (em ${n} dias)` : ''}`;
-  if (n === 1) return `Prazo: amanhã (${fullDate(date)})`;
-  if (n === 0) return 'Prazo: hoje';
-  return `Prazo: ${fullDate(date)}, atrasada há ${-n} ${n === -1 ? 'dia' : 'dias'}`;
+  const at = time ? ` às ${time}` : '';
+  if (done || n > 1) return `Prazo: ${fullDate(date)}${at}${!done && n > 1 ? ` (em ${n} dias)` : ''}`;
+  if (n === 1) return `Prazo: amanhã${at} (${fullDate(date)})`;
+  if (n === 0) return isLateDue({ dueDate: date, dueTime: time }, today) ? `Prazo: hoje${at}, atrasada` : `Prazo: hoje${at}`;
+  return `Prazo: ${fullDate(date)}${at}, atrasada há ${-n} ${n === -1 ? 'dia' : 'dias'}`;
 }
 
-export function CardPeek({ card, rect, today }: { card: Card; rect: DOMRect; today: string }) {
-  const box = useRef<HTMLDivElement>(null);
+export function CardPeek({ card, rect, today, box }: { card: Card; rect: DOMRect; today: string; box: RefObject<HTMLDivElement> }) {
   const desc = useRef<HTMLParagraphElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [cut, setCut] = useState(false);
@@ -104,7 +144,7 @@ export function CardPeek({ card, rect, today }: { card: Card; rect: DOMRect; tod
   if (child) lines.push({ text: `Delegada para ${child.ownerName} · ${STATUS[delegationKey(child.status, child.reopened)].label}` });
   if (card.transferredFrom) lines.push({ text: `Transferida por ${card.transferredFrom.name}` });
   if (done && !d) lines.push({ text: 'Concluída' });
-  if (card.dueDate) lines.push({ text: dueText(card.dueDate, today, done), late: !done && daysBetween(today, card.dueDate) < 0 });
+  if (card.dueDate) lines.push({ text: dueText(card.dueDate, card.dueTime, today, done), late: !done && isLateDue(card, today) });
   if (card.checklist.total > 0) lines.push({ text: `Checklist: ${card.checklist.done} de ${card.checklist.total} feitos` });
   if (card.isPrivate) lines.push({ text: 'Privada: nenhum superior vê' });
 
@@ -132,7 +172,7 @@ export function CardPeek({ card, rect, today }: { card: Card; rect: DOMRect; tod
 }
 
 /** Copia para a área de transferência; sem a API do navegador (página sem https), usa o jeito antigo. */
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     return true;

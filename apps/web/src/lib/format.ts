@@ -121,14 +121,30 @@ export function nudgeLine(at: string, count: number): string {
   return `${count > 1 ? `Cobrada ${count} vezes, a última` : 'Cobrada'} em ${day} às ${time}`;
 }
 
+/** Item 128: hora de agora em Brasília, 'HH:MM' (o “hoje” vem do servidor; a hora, do relógio do computador). */
+export function nowHm(at: Date = new Date()): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+}
+
+/** Item 128: atrasada = dia que já passou, ou hoje com hora que já passou. Sem hora, a de hoje só atrasa amanhã. */
+export function isLateDue(c: { dueDate: string | null; dueTime?: string | null }, today: string, now?: string): boolean {
+  if (now === undefined) {
+    // O “hoje” do servidor fica parado enquanto a tela está aberta: se ela passou da meia-noite, vale o dia do relógio.
+    now = nowHm();
+    const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    if (clock > today && daysBetween(today, clock) === 1) today = clock;
+  }
+  return !!c.dueDate && (c.dueDate < today || (c.dueDate === today && !!c.dueTime && c.dueTime < now));
+}
+
 /**
  * Item 94: classe que pinta o cartão ou a linha em cor sólida quando a tarefa está atrasada (' hl-late') ou vence hoje (' hl-today').
  * Só tem efeito se o Admin ligou o destaque (atributos data-hl-* na página). Concluída, arquivada ou com a parte delegada
  * já entregue (aguardando o seu ciente) não é pintada.
  */
-export function dueTone(c: { dueDate: string | null; completedAt: string | null; archivedAt?: string | null; child?: { status: string } | null }, today: string): '' | ' hl-late' | ' hl-today' {
+export function dueTone(c: { dueDate: string | null; dueTime?: string | null; completedAt: string | null; archivedAt?: string | null; child?: { status: string } | null }, today: string): '' | ' hl-late' | ' hl-today' {
   if (!c.dueDate || c.completedAt || c.archivedAt || c.child?.status === 'AWAITING_ACK') return '';
-  if (c.dueDate < today) return ' hl-late';
+  if (isLateDue(c, today)) return ' hl-late';
   if (c.dueDate === today) return ' hl-today';
   return '';
 }

@@ -1169,3 +1169,30 @@ table.t.phase tr:focus-visible { outline: 2px solid var(--accent); outline-offse
   .usage-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .usage-row { grid-template-columns: minmax(0, 1.3fr) minmax(40px, 1fr) 72px; }
 }
+
+/* Item 126: copiar o título, no fim do título, só com o mouse sobre a tarefa ou o balão (posição calculada em Boards.tsx). */
+.kc { position: relative; }
+.kc-copy { position: absolute; z-index: 2; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  background: inherit; color: var(--muted); cursor: pointer; }
+.kc-copy:hover, .kc-copy:focus-visible { color: var(--fg); box-shadow: 0 0 0 1px currentColor; }
+.kc-copy.on { color: var(--accent); }
+.kc-copy svg { width: 0.95rem; height: 0.95rem; }
+/* Item 127: ⋯ no canto do cartão (só com o mouse em cima), abre a troca de cor. */
+.kc-menu { position: absolute; z-index: 2; top: 3px; right: 3px; width: 24px; height: 20px; padding: 0; border: 0; border-radius: 4px; display: none; align-items: center; justify-content: center;
+  background: inherit; color: var(--muted); cursor: pointer; }
+.kc:hover .kc-menu, .kc-menu.open, .kc-menu:focus-visible { display: inline-flex; }
+.kc-menu:hover, .kc-menu.open { color: var(--fg); box-shadow: 0 0 0 1px currentColor; }
+.kc-menu svg { width: 1rem; height: 1rem; }
+.kc.painted :is(.kc-copy, .kc-menu) { color: var(--ink); }
+:root[data-hl-late] .kc.hl-late :is(.kc-copy, .kc-menu), :root[data-hl-today] .kc.hl-today :is(.kc-copy, .kc-menu) { color: var(--hl-ink); }
+@media (hover: none) { .kc-menu, .kc-copy { display: none !important; } }
+.kc-pop { position: fixed; z-index: 75; padding: 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--edge); border-radius: 8px; box-shadow: var(--shadow); }
+.kc-pop .h { font-size: 0.78rem; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+.kc-sw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.kc-sw .sw-opt { flex-direction: column; gap: 3px; padding: 5px 2px; font-size: 0.72rem; justify-content: center; }
+.kc-pop .hint { margin: 8px 0 0; font-size: 0.75rem; color: var(--muted); }
+/* Item 128: hora do prazo, abaixo da data. */
+.due-edit { display: flex; flex-direction: column; gap: 4px; }
+.due-hour { display: flex; gap: 4px; align-items: center; }
+.due-hour .input[type='time'] { width: 8rem; }
+.due-hour .hint { font-size: 0.78rem; color: var(--muted); }

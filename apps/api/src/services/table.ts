@@ -68,7 +68,7 @@ export const SORTS = {
   code: 'c.num',
   title: 'lower(c.title)',
   board: 'bo.position, l.position',
-  due: 'c.due_date',
+  due: 'c.due_date, c.due_time',
   status: '(c.completed_at IS NOT NULL)',
   delegation: 'coalesce(cho.name, du.name)',
   checklist: 'cl_total',
@@ -186,7 +186,9 @@ export function conditionSql(sql: Sql, c: Condition): string {
       if (c.op === 'not_empty') return 'c.color IS NOT NULL';
       const v = str(c);
       if (!(BOARD_COLORS as readonly string[]).includes(v)) throw badRequest('Cor inválida.');
-      return c.op === 'eq' ? `c.color = ${sql.p(v)}` : `c.color IS DISTINCT FROM ${sql.p(v)}`;
+      // Item 127: cartão vermelho de antes aparece como laranja; o filtro faz igual.
+      const col = "(CASE WHEN c.color = 'vermelho' THEN 'laranja' ELSE c.color END)";
+      return c.op === 'eq' ? `${col} = ${sql.p(v)}` : `${col} IS DISTINCT FROM ${sql.p(v)}`;
     }
     case 'source': {
       const v = str(c);

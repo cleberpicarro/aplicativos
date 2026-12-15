@@ -1,6 +1,7 @@
 import { many, type Db } from '../lib/db.js';
 import { forbidden } from '../lib/errors.js';
 import type { Actor } from './actors.js';
+import { cardColor } from './cards.js';
 
 /**
  * Item 62: exporta todas as tarefas da pessoa num arquivo JSON.
@@ -37,7 +38,7 @@ export async function exportAll(db: Db, actor: Actor) {
   // Tarefas da pessoa (nos quadros e na caixa de entrada), menos as delegações que ela recebeu e que foram devolvidas ou canceladas.
   const cards = await many(
     db,
-    `SELECT c.id, c.list_id, c.position, c.num, c.title, c.description, to_char(c.due_date, 'YYYY-MM-DD') AS due_date,
+    `SELECT c.id, c.list_id, c.position, c.num, c.title, c.description, to_char(c.due_date, 'YYYY-MM-DD') AS due_date, to_char(c.due_time, 'HH24:MI') AS due_time,
             c.is_private, c.color, c.completed_at, c.archived_at, c.created_at,
             d.status AS d_status, d.reopened AS d_reopened, du.name AS delegator_name, tu.name AS transferred_from_name,
             ch.status AS ch_status, ch.owner_name AS ch_owner_name, ch.num AS ch_num
@@ -78,7 +79,8 @@ export async function exportAll(db: Db, actor: Actor) {
     synctasks: {
       numero: c.num,
       privada: c.is_private,
-      cor: c.color,
+      cor: cardColor(c.color),
+      ...(c.due_date && c.due_time ? { horaDoPrazo: c.due_time } : {}),
       criadaEm: iso(c.created_at),
       concluidaEm: iso(c.completed_at),
       arquivadaEm: iso(c.archived_at),

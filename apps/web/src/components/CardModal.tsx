@@ -7,7 +7,7 @@ import { Avatar, Dialog, ErrorText, StatusPill, useMe, useToast, useWide } from 
 import { Icon } from './Icons';
 import { AcceptDialog, ConfirmDialog, DeclineDialog, DelegateDialog, NudgeDialog, RedelegateDialog, ReopenDialog, TransferDialog, useAction, useCancelDelegation, useDiscard, useDiscardCard, useResume } from './dialogs';
 import { go } from '../lib/router';
-import { BOARD_COLORS } from '../pages/Boards';
+import { CARD_COLORS } from '../pages/Boards';
 import { cardFromBoards, changeCard, changeChecklistItem, changeChecklistText } from '../lib/optimistic';
 import { isCtrlEnter, isTyping } from '../lib/shortcuts';
 import { Linked } from './Linked';
@@ -201,7 +201,7 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
                   <button className={`b ${card.completedAt ? '' : 'pri'}`} title={card.completedAt ? TIPS.uncomplete : TIPS.complete} onClick={toggleDone} disabled={busy || !canToggle}>
                     <Icon name="check" />{card.completedAt ? 'Desfazer conclusão' : 'Concluir'}
                   </button>
-                  <DueEditor id={card.id} value={card.dueDate} />
+                  <DueEditor id={card.id} value={card.dueDate} time={card.dueTime} />
                 </div>
               )}
 
@@ -261,7 +261,7 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
             <aside className="card-side">
               {(wide || !owner || archived || card.inInbox) && <div className="field">
                 <span className="label">Prazo</span>
-                {owner && !archived ? <DueEditor id={card.id} value={card.dueDate} /> : <span>{card.dueDate ? fullDate(card.dueDate) : 'Sem prazo'}</span>}
+                {owner && !archived ? <DueEditor id={card.id} value={card.dueDate} time={card.dueTime} /> : <span>{card.dueDate ? `${fullDate(card.dueDate)}${card.dueTime ? ` às ${card.dueTime}` : ''}` : 'Sem prazo'}</span>}
                 {d?.suggestedDue && d.suggestedDue !== card.dueDate && <span className="hint">Sugerido: {fullDate(d.suggestedDue)}</span>}
                 {owner && d && <span className="hint">Ao mudar, {firstName(d.delegatorName)} é avisado(a).</span>}
               </div>}
@@ -385,16 +385,36 @@ function Description({ id, text, editable }: { id: string; text: string; editabl
   );
 }
 
-function DueEditor({ id, value }: { id: string; value: string | null }) {
+function DueEditor({ id, value, time }: { id: string; value: string | null; time: string | null }) {
   const { run } = useAction();
   const qc = useQueryClient();
   const set = (dueDate: string | null, msg: string) =>
-    run(() => patch(`/cards/${id}`, { dueDate }), msg, { optimistic: () => changeCard(qc, id, { dueDate }), scope: 'card' });
+    run(() => patch(`/cards/${id}`, { dueDate }), msg, { optimistic: () => changeCard(qc, id, dueDate ? { dueDate } : { dueDate, dueTime: null }), scope: 'card' });
+  // Item 128: hora opcional. Grava ao sair do campo (ou Enter), para não gravar a hora pela metade enquanto se digita.
+  const [hour, setHour] = useState(time ?? '');
+  useEffect(() => setHour(time ?? ''), [time]);
+  const setTime = (dueTime: string | null) => {
+    if (dueTime === time) return;
+    run(() => patch(`/cards/${id}`, { dueTime }), dueTime ? 'Hora do prazo atualizada.' : 'Hora do prazo removida.',
+      { optimistic: () => changeCard(qc, id, { dueTime }), scope: 'card' });
+  };
+  const commit = () => { if (hour === '' || /^\d{2}:\d{2}$/.test(hour)) setTime(hour || null); };
   return (
-    <div style={{ display: 'flex', gap: 4 }}>
-      <input type="date" className="input" aria-label="Prazo" value={value ?? ''}
-        onChange={(e) => set(e.target.value || null, 'Prazo atualizado.')} />
-      {value && <button className="b ghost icon" aria-label="Remover prazo" onClick={() => set(null, 'Prazo removido.')}><Icon name="x" /></button>}
+    <div className="due-edit">
+      <div style={{ display: 'flex', gap: 4 }}>
+        <input type="date" className="input" aria-label="Prazo" value={value ?? ''}
+          onChange={(e) => set(e.target.value || null, 'Prazo atualizado.')} />
+        {value && <button className="b ghost icon" aria-label="Remover prazo" onClick={() => set(null, 'Prazo removido.')}><Icon name="x" /></button>}
+      </div>
+      {value && (
+        <div className="due-hour">
+          <input type="time" className="input" aria-label="Hora (opcional)" value={hour}
+            onChange={(e) => setHour(e.target.value)} onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
+          {time ? <button className="b ghost icon" aria-label="Remover hora" onClick={() => { setHour(''); setTime(null); }}><Icon name="x" /></button>
+            : <span className="hint">Hora (opcional)</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -667,7 +687,7 @@ function CardColor({ id, color }: { id: string; color: string | null }) {
           <button role="radio" aria-checked={!color} className="sw-opt" onClick={() => pick(null)}>
             <span className="swatch big none" aria-hidden="true" />Sem cor
           </button>
-          {BOARD_COLORS.map((c) => (
+          {CARD_COLORS.map((c) => (
             <button key={c.id} role="radio" aria-checked={color === c.id} className="sw-opt" onClick={() => pick(c.id)}>
               <span className={`swatch big card-tone bc-${c.id}`} aria-hidden="true" />{c.label}
             </button>
@@ -736,7 +756,7 @@ function describe(e: Ev): { text: string; change?: string } {
     case 'imported': return { text: `importou a tarefa do ${a.source}`, change: `Quadro “${a.board}” · lista “${a.list}”` };
     case 'title_changed': return { text: 'alterou o título', change: `“${b.title}” → “${a.title}”` };
     case 'description_changed': return { text: 'alterou a descrição', change: `“${cut(b.description || '')}” → “${cut(a.description || '')}”` };
-    case 'due_changed': return { text: 'alterou o prazo', change: `${df(b.dueDate)} → ${df(a.dueDate)}` };
+    case 'due_changed': return { text: 'alterou o prazo', change: `${df(b.dueDate)}${b.dueTime ? ` ${b.dueTime}` : ''} → ${df(a.dueDate)}${a.dueTime ? ` ${a.dueTime}` : ''}` };
     case 'privacy_changed': return { text: a.isPrivate ? 'tornou a tarefa privada' : a.reason === 'delegated' ? 'tornou a tarefa visível (tarefa delegada não pode ser privada)' : 'tornou a tarefa visível' };
     case 'no_pass_changed': return { text: a.noPass ? 'marcou que a tarefa não pode ser redelegada' : 'liberou redelegar a tarefa' };
     case 'moved': return a.board ? { text: `moveu para outro quadro`, change: `“${b.board} · ${b.list}”${b.num ? ` (#${b.num})` : ''} → “${a.board} · ${a.list}”${a.num ? ` (#${a.num})` : ''}` } : { text: `moveu de “${b.list}” para “${a.list}”` };

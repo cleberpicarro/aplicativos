@@ -61,6 +61,8 @@ export interface Card {
   title: string;
   description: string;
   dueDate: string | null;
+  /** Item 128: hora opcional do prazo ('HH:MM'). */
+  dueTime: string | null;
   isPrivate: boolean;
   completedAt: string | null;
   archivedAt: string | null;

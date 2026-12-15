@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post, type Board, type Card } from '../lib/api';
 import { go } from '../lib/router';
-import { ErrorText, useToast } from '../components/ui';
+import { ErrorText, useMinuteTick, useToast } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { ConfirmDialog, useAction } from '../components/dialogs';
 import { load, save } from '../components/TaskFilter';
 import { changeCard } from '../lib/optimistic';
-import { dueTone } from '../lib/format';
+import { dueTone, isLateDue } from '../lib/format';
 import { cellView, ColumnsDialog, type Row } from './Table';
-import { BOARD_COLORS } from './Boards';
+import { CARD_COLORS } from './Boards';
 
 /*
  * Item 85: a fase expandida. A fase abre em tela cheia como lista (só no computador). A ordem da fase é a
@@ -52,8 +52,8 @@ export function chipTest(chip: Chip, c: Card, today: string): boolean {
   const open = !c.completedAt;
   switch (chip) {
     case 'all': return true;
-    case 'late': return open && !!c.dueDate && c.dueDate < today;
-    case 'today': return open && c.dueDate === today;
+    case 'late': return open && isLateDue(c, today);
+    case 'today': return open && c.dueDate === today && !isLateDue(c, today);
     case 'week': return open && !!c.dueDate && c.dueDate > today && c.dueDate <= plusDays(today, 7);
     case 'nodue': return open && !c.dueDate;
     case 'delegated': return !!c.delegation || !!(c.child && c.child.status !== 'CANCELED') || !!c.transferredFrom;
@@ -72,7 +72,7 @@ function compare(by: PCol, a: Card, b: Card): number {
   switch (by) {
     case 'code': return a.num - b.num;
     case 'title': return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
-    case 'due': return (a.dueDate ?? '9999') < (b.dueDate ?? '9999') ? -1 : (a.dueDate ?? '9999') > (b.dueDate ?? '9999') ? 1 : 0;
+    case 'due': { const k = (c: Card) => `${c.dueDate ?? '9999'} ${c.dueDate ? c.dueTime ?? '99' : ''}`; return k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0; }
     case 'status': return Number(!!a.completedAt) - Number(!!b.completedAt);
     case 'delegation': {
       const k = (c: Card) => (c.child && c.child.status !== 'CANCELED' ? 0 : c.delegation ? 1 : c.transferredFrom ? 2 : 3);
@@ -91,6 +91,7 @@ function compare(by: PCol, a: Card, b: Card): number {
 export function PhaseView({ board, listId, today, match, onBack }: {
   board: Board; listId: string; today: string; match: Set<string> | null; onBack: () => void;
 }) {
+  useMinuteTick();
   const qc = useQueryClient();
   const toast = useToast();
   const { run, error } = useAction();
@@ -219,7 +220,7 @@ export function PhaseView({ board, listId, today, match, onBack }: {
   const setDue = (dueDate: string | null) => {
     const before = picked;
     bulk({ action: 'due', items: before.map((c) => ({ id: c.id, dueDate })) }, (n) => dueDate ? `Prazo de ${plural(n, 'tarefa', 'tarefas')} mudado.` : `Prazo tirado de ${plural(n, 'tarefa', 'tarefas')}.`,
-      (r) => ({ action: 'due', items: before.filter((c) => r.done.includes(c.id)).map((c) => ({ id: c.id, dueDate: c.dueDate })) }), true);
+      (r) => ({ action: 'due', items: before.filter((c) => r.done.includes(c.id)).map((c) => ({ id: c.id, dueDate: c.dueDate, dueTime: c.dueTime })) }), true);
   };
   const setColor = (color: string | null) => {
     const before = picked;
@@ -455,7 +456,7 @@ function ColorPop({ onPick }: { onPick: (c: string | null) => void }) {
       <div className="h">Cor do cartão</div>
       <div className="swatches">
         <button className="sw-opt" onClick={() => onPick(null)}><span className="swatch none" aria-hidden="true" />Sem cor</button>
-        {BOARD_COLORS.map((c) => (
+        {CARD_COLORS.map((c) => (
           <button key={c.id} className="sw-opt" onClick={() => onPick(c.id)}><span className={`swatch card-tone bc-${c.id}`} aria-hidden="true" />{c.label}</button>
         ))}
       </div>

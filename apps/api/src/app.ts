@@ -73,6 +73,8 @@ const SUBSTITUTE_ROUTES = new Set([
 ]);
 const uuid = z.string().uuid();
 const date = isoDate.nullable();
+/** Item 128: hora do prazo, 'HH:MM' (00:00 a 23:59). */
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export interface AppOptions {
   pool: Pool;
@@ -292,7 +294,7 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
   app.patch('/api/cards/:id', async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params);
     const body = z
-      .object({ title: z.string().max(200).optional(), description: z.string().max(20000).optional(), dueDate: date.optional(), isPrivate: z.boolean().optional(), color: z.string().max(20).nullable().optional(),
+      .object({ title: z.string().max(200).optional(), description: z.string().max(20000).optional(), dueDate: date.optional(), dueTime: hhmm.nullable().optional(), isPrivate: z.boolean().optional(), color: z.string().max(20).nullable().optional(),
         repeat: z.object({ kind: z.enum(tasks.REPEAT_KINDS), n: z.number().int().nullable().optional() }).nullable().optional() })
       .parse(req.body);
     await inTx(req, (db) => tasks.updateCard(db, need(req), id, body));
@@ -320,7 +322,7 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
         z.object({ action: z.enum(['complete', 'uncomplete', 'archive', 'unarchive', 'discard']), ids }),
         z.object({ action: z.literal('move'), ids, listId: uuid, place: z.enum(['top', 'end']) }),
         z.object({ action: z.literal('place'), items: items({ listId: uuid, position: z.number().finite() }) }),
-        z.object({ action: z.literal('due'), items: items({ dueDate: date }) }),
+        z.object({ action: z.literal('due'), items: items({ dueDate: date, dueTime: hhmm.nullable().optional() }) }),
         z.object({ action: z.literal('color'), items: items({ color: z.string().max(20).nullable() }) }),
       ])
       .parse(req.body);

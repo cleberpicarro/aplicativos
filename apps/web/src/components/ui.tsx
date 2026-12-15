@@ -1,7 +1,7 @@
 import { createContext, Fragment, type InputHTMLAttributes, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, type Card, type Me } from '../lib/api';
-import { STATUS, daysBetween, fullDate, initials, shortDate, statusOf, type StatusKey } from '../lib/format';
+import { STATUS, daysBetween, fullDate, initials, isLateDue, shortDate, statusOf, type StatusKey } from '../lib/format';
 import { Icon, type IconName } from './Icons';
 
 /* ---------- sessão ---------- */
@@ -81,13 +81,23 @@ export function CardStatusIcon({ card }: { card: Card }) {
   return <StatusIcon status={statusOf(card)} />;
 }
 
-export function Due({ date, done, today }: { date: string | null; done?: boolean; today: string }) {
+/** Item 128: redesenha a tela a cada minuto, para a tarefa de hoje com hora ficar atrasada quando a hora passa. */
+export function useMinuteTick() {
+  const [, setMinute] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setMinute((m) => m + 1), 60_000); return () => window.clearInterval(t); }, []);
+}
+
+/** Item 128: com hora, o prazo mostra “hoje 14:00” ou “16 dez 09:30”; a de hoje fica atrasada quando a hora passa. */
+export function Due({ date, time, done, today }: { date: string | null; time?: string | null; done?: boolean; today: string }) {
   if (!date) return <span className="due" />;
   const n = daysBetween(today, date);
-  if (done) return <span className="due" data-tip={`Prazo era ${fullDate(date)}`} tabIndex={0}>{shortDate(date)}</span>;
-  if (n < 0) return <span className="due late" data-tip={`Atrasada há ${-n} ${-n === 1 ? 'dia' : 'dias'}`} tabIndex={0}>{shortDate(date)}</span>;
-  if (n === 0) return <span className="due today" data-tip="Vence hoje" tabIndex={0}>hoje</span>;
-  return <span className="due" data-tip={`Vence em ${n} ${n === 1 ? 'dia' : 'dias'} (${fullDate(date)})`} tabIndex={0}>{shortDate(date)}</span>;
+  const at = time ? ` ${time}` : '';
+  const atTip = time ? ` às ${time}` : '';
+  if (done) return <span className="due" data-tip={`Prazo era ${fullDate(date)}${atTip}`} tabIndex={0}>{shortDate(date)}{at}</span>;
+  if (n < 0) return <span className="due late" data-tip={`Atrasada há ${-n} ${-n === 1 ? 'dia' : 'dias'}`} tabIndex={0}>{shortDate(date)}{at}</span>;
+  if (n === 0 && isLateDue({ dueDate: date, dueTime: time }, today)) return <span className="due late" data-tip={`Atrasada: venceu hoje às ${time}`} tabIndex={0}>hoje{at}</span>;
+  if (n === 0) return <span className="due today" data-tip={`Vence hoje${atTip}`} tabIndex={0}>hoje{at}</span>;
+  return <span className="due" data-tip={`Vence em ${n} ${n === 1 ? 'dia' : 'dias'} (${fullDate(date)}${atTip})`} tabIndex={0}>{shortDate(date)}{at}</span>;
 }
 
 /* ---------- diálogo ---------- */
