@@ -122,9 +122,9 @@ export function describeEvent(e: { type: string; before: any; after: any }): str
     case 'delegated': return t(`delegou para ${a.to}`, `prazo sugerido ${df(a.suggestedDue)}`);
     case 'delegated_down': return t(`delegou para baixo: ${a.to}`);
     case 'declined': return t('devolveu a tarefa', `“${a.reason}”`);
-    case 'completed': return t('concluiu a tarefa');
+    case 'completed': return t(a.auto === 'ack' ? 'deu ciente na tarefa delegada: esta foi concluída junto' : a.auto ? 'concluiu a tarefa na faxina das que ficaram abertas depois do ciente' : 'concluiu a tarefa');
     case 'completion_undone': return t('desfez a conclusão');
-    case 'archived': return t(a.undo ? 'desfez a criação (tarefa arquivada)' : 'arquivou a tarefa');
+    case 'archived': return t(a.auto === 'ack' ? 'arquivou a tarefa junto com o ciente' : a.auto ? 'arquivou a tarefa na faxina das que ficaram abertas depois do ciente' : a.undo ? 'desfez a criação (tarefa arquivada)' : 'arquivou a tarefa');
     case 'unarchived': return t('desarquivou a tarefa');
     case 'priority_changed': return t('mudou a prioridade na fase', `${b.rank}º → ${a.rank}º`);
     case 'discarded': return t(a.board ? 'descartou a tarefa, sem concluir' : 'descartou a tarefa da caixa de entrada');

@@ -5,7 +5,7 @@ import { del, get, patch, post, type CardDetail, type Follower, type Repeat } fr
 import { TIPS, cardNo, dateTime, dayOf, delegationKey, firstName, fullDate, nudgeLine, relative, statusOf } from '../lib/format';
 import { Avatar, Dialog, ErrorText, StatusPill, useMe, useToast, useWide } from './ui';
 import { Icon } from './Icons';
-import { AcceptDialog, ConfirmDialog, DeclineDialog, DelegateDialog, NudgeDialog, RedelegateDialog, ReopenDialog, TransferDialog, useAction, useCancelDelegation, useDiscard, useDiscardCard, useResume } from './dialogs';
+import { AcceptDialog, ConfirmDialog, DeclineDialog, DelegateDialog, NudgeDialog, RedelegateDialog, ReopenDialog, TransferDialog, useAck, useAction, useCancelDelegation, useDiscard, useDiscardCard, useResume } from './dialogs';
 import { go } from '../lib/router';
 import { CARD_COLORS } from '../pages/Boards';
 import { cardFromBoards, changeCard, changeChecklistItem, changeChecklistText } from '../lib/optimistic';
@@ -32,6 +32,7 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
   const [tab, setTab] = useState<'details' | 'log'>('details');
   const [sub, setSub] = useState<Sub>(null);
   const { run, busy, error } = useAction();
+  const { ack, busy: acking } = useAck();
   const toast = useToast();
   const cancelDelegation = useCancelDelegation();
   const resume = useResume();
@@ -130,7 +131,7 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
     <>
       {d.status === 'AWAITING_ACK' && (
         <>
-          <button className="b pri" title={TIPS.ack} disabled={busy} onClick={() => run(() => post(`/delegations/${d.id}/ack`), 'Ciente dado. Tarefa arquivada.')}>Dar ciente</button>
+          <button className="b pri" title={TIPS.ack} disabled={busy || acking} onClick={() => ack(d.id)}>Dar ciente</button>
           <button className="b" title={TIPS.reopen} onClick={() => setSub('reopen')}>Reabrir</button>
         </>
       )}
@@ -225,7 +226,8 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
                 <div className="box">
                   <div className="meta-line" style={{ color: 'inherit' }}>
                     <Icon name="out" />
-                    <span>Delegada para <b style={{ fontWeight: 500 }}>{card.child.ownerName}</b></span>
+                    {/* Item 129: depois do ciente, a delegada não está mais com a pessoa: "Feita por". */}
+                    <span>{card.child.status === 'ACKED' ? 'Feita por' : 'Delegada para'} <b style={{ fontWeight: 500 }}>{card.child.ownerName}</b></span>
                     <span className="code" title={`Número no quadro de ${firstName(card.child.ownerName)}`}>{cardNo(card.child.num)}</span>
                     <StatusPill status={delegationKey(card.child.status, card.child.reopened)} />
                   </div>
@@ -775,9 +777,10 @@ function describe(e: Ev): { text: string; change?: string } {
     case 'delegated': return { text: `delegou para ${a.to}`, change: `Prazo sugerido: ${df(a.suggestedDue)}${a.parentNum ? ` · origem #${a.parentNum}` : a.parentCode ? ` · origem ${a.parentCode}` : ''}${a.noPass ? ' · não pode ser redelegada' : ''}` };
     case 'delegated_down': return { text: `delegou para baixo: ${a.to}`, change: a.childNum ? `#${a.childNum}` : a.childCode };
     case 'declined': return { text: 'devolveu a tarefa', change: `“${a.reason}”` };
-    case 'completed': return { text: 'concluiu a tarefa' };
+    // Item 129: conclusão e arquivamento automáticos, ao dar ciente na delegada ou na faxina da administração.
+    case 'completed': return a?.auto ? { text: a.auto === 'ack' ? 'deu ciente na tarefa delegada: esta foi concluída junto' : 'concluiu a tarefa na faxina das que ficaram abertas depois do ciente', change: a.childNum ? `delegada #${a.childNum}` : undefined } : { text: 'concluiu a tarefa' };
     case 'completion_undone': return { text: 'desfez a conclusão' };
-    case 'archived': return { text: a.undo ? 'desfez a criação (tarefa arquivada)' : 'arquivou a tarefa' };
+    case 'archived': return a?.auto ? { text: a.auto === 'ack' ? 'arquivou a tarefa junto com o ciente' : 'arquivou a tarefa na faxina das que ficaram abertas depois do ciente' } : { text: a.undo ? 'desfez a criação (tarefa arquivada)' : 'arquivou a tarefa' };
     case 'unarchived': return { text: a.inbox ? 'desarquivou a tarefa (de volta à caixa de entrada)' : 'desarquivou a tarefa' };
     case 'priority_changed': return { text: 'mudou a prioridade na fase', change: `${b.rank}º → ${a.rank}º` };
     case 'discarded': return { text: a.board ? 'descartou a tarefa, sem concluir' : 'descartou a tarefa da caixa de entrada' };

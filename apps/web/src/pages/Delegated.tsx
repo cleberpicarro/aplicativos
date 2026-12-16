@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { get, post, type Card, type Overview } from '../lib/api';
+import { get, type Card, type Overview } from '../lib/api';
 import { go, useRoute } from '../lib/router';
 import { TIPS, cardNo, daysBetween, dueTone, firstName, isLateDue, nudgeLine, plural } from '../lib/format';
 import { Avatar, CardStatusIcon, Due, TipIcon, ErrorText, useMinuteTick } from '../components/ui';
 import { Icon } from '../components/Icons';
 import { AgendaBlock, DashTiles, StalledBlock, agendaCount, stalledCount, useDashboard } from './Dashboard';
-import { ConfirmDialog, NudgeDialog, RedelegateDialog, ReopenDialog, useAction, useCancelDelegation, useResume } from '../components/dialogs';
+import { ConfirmDialog, NudgeDialog, RedelegateDialog, ReopenDialog, useAck, useAction, useCancelDelegation, useResume } from '../components/dialogs';
 
 type Pending = null | { kind: 'reopen' | 'redelegate' | 'cancel' | 'nudge'; card: Card };
 
@@ -51,7 +51,8 @@ export function DelegatedPage() {
   const dash = useDashboard();
   const [tab, setTabState] = useState<Tab>(loadTab);
   const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* só não lembra */ } };
-  const { run, busy, error } = useAction();
+  const { busy, error } = useAction();
+  const { ack, busy: acking } = useAck();
   const cancelDelegation = useCancelDelegation();
   const resume = useResume();
   const setCollapsed = (v: Record<string, boolean>) => { setCollapsedState(v); saveCollapsed(v); };
@@ -66,7 +67,7 @@ export function DelegatedPage() {
     if (d.status === 'AWAITING_ACK') {
       return (
         <>
-          <button className="b pri" title={TIPS.ack} disabled={busy} onClick={() => run(() => post(`/delegations/${d.id}/ack`), 'Ciente dado. Tarefa arquivada.')}>Dar ciente</button>
+          <button className="b pri" title={TIPS.ack} disabled={busy || acking} onClick={() => ack(d.id)}>Dar ciente</button>
           <button className="b" title={TIPS.reopen} onClick={() => setPending({ kind: 'reopen', card: c })}>Reabrir</button>
         </>
       );

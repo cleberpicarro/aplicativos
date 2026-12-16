@@ -156,7 +156,7 @@ describe('substituição em férias (item 72)', () => {
       ['GET', '/api/admin/users'],
     ];
     for (const [m, url, body] of blocked) expect((await como('gest2', 'gest', m as any, url, body)).status, `${m} ${url}`).toBe(403);
-    expect((await como('gest2', 'gest', 'PATCH', `/api/cards/${s.parent}`, { isPrivate: true })).status).toBe(403);
+    expect((await como('gest2', 'gest', 'PATCH', `/api/cards/${s.transferred}`, { isPrivate: true })).status).toBe(403);
     // O próprio gestor continua usando tudo normalmente.
     expect((await call('gest', 'GET', '/api/notifications')).status).toBe(200);
   });

@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, patch, post } from '../lib/api';
 import { ErrorText, useMe } from '../components/ui';
-import { LATE_TONES, TODAY_TONES, toneOf } from '../lib/format';
-import { useAction } from '../components/dialogs';
+import { LATE_TONES, TODAY_TONES, cardNo, plural, toneOf } from '../lib/format';
+import { ConfirmDialog, useAction } from '../components/dialogs';
 
 /**
  * Item 96: configurações que valem para todos, com item próprio no menu (antes era um botão em Pessoas, item 94).
@@ -18,6 +18,7 @@ export function SettingsPage() {
     <div className="page settings-page">
       <p className="hint" style={{ marginTop: 0 }}>Valem para todas as pessoas, em qualquer computador e no celular.</p>
       <HighlightSettings />
+      <AckedOpenBlock />
       <HealthBlock />
     </div>
   );
@@ -130,6 +131,52 @@ function HealthBlock() {
             ))}
           </ul>
         </div>
+      )}
+    </section>
+  );
+}
+
+interface AckedOpen { id: string; num: number; title: string; owner: string; childNum: number; childOwner: string; ackedAt: string | null }
+
+/**
+ * Item 129: faxina única. Antes, dar ciente arquivava só a tarefa delegada e a de origem ficava aberta, mostrando
+ * "Delegada para … · Arquivada". A lista mostra essas tarefas; confirmar conclui e arquiva todas. Sem nenhuma, o bloco some.
+ */
+function AckedOpenBlock() {
+  const q = useQuery({ queryKey: ['admin-acked-open'], queryFn: () => get<AckedOpen[]>('/admin/acked-open') });
+  const [confirm, setConfirm] = useState(false);
+  const [done, setDone] = useState<number | null>(null);
+  const list = q.data ?? [];
+  if (done === null && !list.length) return null;
+  return (
+    <section className="settings-block" aria-labelledby="st-acked">
+      <h2 id="st-acked">Tarefas abertas depois do ciente</h2>
+      {done !== null ? (
+        <p className="health-ok">{plural(done, '1 tarefa concluída e arquivada.', `${done} tarefas concluídas e arquivadas.`)} Cada uma tem o registro no log e pode ser desarquivada em Arquivadas.</p>
+      ) : (
+        <>
+          <p className="hint" style={{ margin: 0 }}>
+            Antes, dar ciente arquivava só a tarefa delegada, e a de quem delegou ficava aberta no quadro, como se ainda estivesse delegada.
+            Agora o ciente conclui as duas. Estas ficaram de antes. Ninguém recebe aviso; o log de cada uma registra a faxina.
+          </p>
+          <ul className="health-list">
+            {list.map((c) => (
+              <li key={c.id}>{c.owner}: {cardNo(c.num)} “{c.title}”. Delegada {cardNo(c.childNum)} de {c.childOwner}{c.ackedAt && <>, ciente em {new Date(c.ackedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</>}.</li>
+            ))}
+          </ul>
+          <div className="settings-actions">
+            <button className="b pri" onClick={() => setConfirm(true)}>{plural(list.length, 'Concluir e arquivar esta tarefa', `Concluir e arquivar as ${list.length} tarefas`)}</button>
+          </div>
+        </>
+      )}
+      {confirm && (
+        <ConfirmDialog
+          title="Concluir e arquivar"
+          text={`${plural(list.length, 'A tarefa da lista vai', `As ${list.length} tarefas da lista vão`)} para Arquivadas como concluídas. Se precisar, cada uma volta pelo Desarquivar.`}
+          confirm="Concluir e arquivar"
+          onConfirm={async () => { const r = await post<{ closed: number }>('/admin/acked-open/close', { ids: list.map((c) => c.id) }); setDone(r.closed); await q.refetch(); return r; }}
+          onClose={() => setConfirm(false)}
+        />
       )}
     </section>
   );

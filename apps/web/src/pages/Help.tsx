@@ -226,7 +226,7 @@ export function HelpPage({ isAdmin, onLegend, onKeys }: { isAdmin: boolean; onLe
         <p>Quando a pessoa <b>aceita</b> a tarefa, você recebe um aviso no app e por e-mail.</p>
         <h3>Cancelar a delegação</h3>
         <p>Mudou de ideia? Abra a sua tarefa e, no bloco <b>Delegada para</b>, clique em <b>Cancelar delegação</b> (enquanto ela aguarda o aceite, está em andamento ou foi devolvida). A pessoa é avisada e a tarefa sai do quadro dela; a sua continua com você. O aviso na tela traz <b>Desfazer</b> por alguns segundos: a delegação volta como estava, no mesmo quadro, fase e número da pessoa, com o que ela tinha escrito, e ela recebe o aviso de que a tarefa voltou. Depois de 10 minutos, ou se você já tiver delegado a tarefa de novo, não dá mais para desfazer.</p>
-        <p className="ex">Exemplo: o diretor delega “Orçamento 2027” ao gestor. O gestor abre essa tarefa e delega parte dela ao funcionário. Cada nível dá o ciente no nível de baixo antes de concluir o seu.</p>
+        <p className="ex">Exemplo: o diretor delega “Orçamento 2027” ao gestor. O gestor abre essa tarefa e delega parte dela ao funcionário. Cada nível dá o ciente no nível de baixo, e com isso o seu é concluído junto.</p>
       </Sec>
 
       <Sec id="acompanhar" title="Tarefas delegadas (para quem tem equipe)">
@@ -249,7 +249,7 @@ export function HelpPage({ isAdmin, onLegend, onKeys }: { isAdmin: boolean; onLe
           <li>Quem recebeu conclui a tarefa. Ela fica <b>aguardando ciente</b>.</li>
           <li>Quem delegou recebe o aviso e escolhe:
             <ul>
-              <li><b>Dar ciente:</b> valida a entrega. A tarefa é <b>arquivada</b> e a pessoa é avisada.</li>
+              <li><b>Dar ciente:</b> valida a entrega. A tarefa é <b>arquivada</b> e a pessoa é avisada. A <b>sua</b> tarefa, a de onde você delegou, é <b>concluída e arquivada junto</b> (se ela veio do seu superior, só é concluída e vai para o ciente dele). O aviso traz <b>Desfazer</b>, para quando você ainda quer continuar com ela.</li>
               <li><b>Reabrir:</b> não aceita a entrega. Escreva o motivo; a tarefa volta para a pessoa como “reaberta”.</li>
             </ul>
           </li>

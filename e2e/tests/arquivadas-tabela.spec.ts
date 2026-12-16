@@ -42,7 +42,8 @@ test.describe('arquivadas (item 35)', () => {
     const linha = page.locator('table.arch tbody tr', { hasText: propria });
     await expect(linha).toBeVisible();
     await expect(linha.getByRole('button', { name: 'Desarquivar' })).toBeVisible();
-    const linhaDelegada = page.locator('table.arch tbody tr', { hasText: delegada });
+    // Item 129: o ciente arquiva também a tarefa de origem; a linha da delegada é a marcada “Delegada para”.
+    const linhaDelegada = page.locator('table.arch tbody tr', { hasText: delegada }).filter({ hasText: 'Delegada para' });
     await expect(linhaDelegada.locator('.tag')).toHaveText('Delegada para Lucas Prado');
     await expect(linhaDelegada.getByRole('button', { name: 'Desarquivar' })).toHaveCount(0);
     await expect(linhaDelegada).toContainText('Só consulta');

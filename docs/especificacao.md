@@ -195,7 +195,7 @@ Só o administrador:
 1. O diretor delega uma tarefa ao gestor. O cartão do gestor chega na caixa de entrada dele.
 2. O gestor abre esse cartão e usa **Delegar** para delegar ao funcionário. O funcionário recebe um **novo** cartão, com código próprio, ligado ao cartão do gestor.
 3. O cartão do gestor ganha o ícone **delegada para [funcionário]**. O diretor também vê esse ícone, só para conhecimento.
-4. O funcionário conclui, o gestor dá o ciente e depois conclui o próprio cartão. Então o diretor dá o ciente.
+4. O funcionário conclui e o gestor dá o ciente; com isso, o cartão do gestor é concluído junto (RN-25a). Então o diretor dá o ciente, e o cartão do diretor é concluído e arquivado.
 5. Se o diretor marcar **“Não pode ser redelegada”** ao delegar (item 41, RN-20a), o gestor não consegue redelegar: precisa fazer a tarefa ele mesmo.
 
 ### 6.4 Administrador
@@ -236,7 +236,7 @@ Só o administrador:
 - **RN-14** Só delega quem tem subordinados diretos, e **só para um subordinado direto**. Nunca se delega para cima nem para quem não é subordinado direto (o CEO delega a um gestor só se esse gestor responder direto a ele).
 - **RN-15** **Não existe "delegar" avulso.** A tarefa é criada primeiro (ou recebida) e o botão **Delegar** fica dentro dela.
 - **RN-16** Ao delegar, o sistema cria **um novo cartão** para o subordinado, com **número próprio** (o da caixa de entrada dele; ao aceitar, o do quadro onde ele organiza), ligado ao cartão de origem (`parent`). O título e a descrição são copiados. Prazo sugerido e observação são opcionais. A observação vira o primeiro comentário.
-- **RN-17** Cada cartão pode ter **uma delegação ativa** por vez. Para delegar de novo, a anterior precisa estar cancelada ou ter recebido o ciente.
+- **RN-17** Cada cartão pode ter **uma delegação ativa** por vez. Para delegar de novo, a anterior precisa estar cancelada ou ter recebido o ciente (com o ciente, a tarefa de origem é encerrada junto, RN-25a; para delegá-la de novo, use o Desfazer do aviso ou desarquive e desfaça a conclusão).
 - **RN-18** A delegação vai para **uma pessoa**. Para três pessoas, são três tarefas.
 - **RN-19** O cartão delegado chega na **caixa de entrada** do subordinado.
 - **RN-20a** (item 41) Ao delegar ou redelegar, o delegador pode marcar **“Não pode ser redelegada”**. Quem recebe vê o aviso na tarefa e não pode **delegá-la** nem **transferi-la para um subordinado** (o servidor recusa); transferir para colega ou para o superior direto continua liberado, e a marca acompanha a tarefa. Só o delegador liga ou desliga a marca, enquanto a delegação está em aberto; cada mudança vai para o log e avisa quem recebeu. A marca não desfaz uma delegação para baixo que já existia: só impede novas.
@@ -254,6 +254,8 @@ Só o administrador:
 ### 7.5 Ciente, reabertura, cancelamento e redelegação
 
 - **RN-25** **Dar ciente** em tarefa concluída arquiva a tarefa e avisa o detentor.
+- **RN-25a** (item 129) O ciente também **encerra a tarefa de origem** de quem deu o ciente: se ela é própria, é **concluída e arquivada** (se já estava concluída, só arquivada); se ela chegou por delegação de cima e está em andamento, é **concluída** e passa a aguardar o ciente de quem delegou a ela. Só vale quando a tarefa de origem é de quem deu o ciente, está num quadro e não tem outra delegação aberta. Itens do checklist desmarcados não impedem (o aviso diz quantos ficaram). O aviso traz **Desfazer**, que devolve a tarefa de origem ao quadro, em andamento; o ciente continua dado. O log marca que foi junto com o ciente. Uma tarefa que se repete cria a próxima repetição, como ao concluir.
+- **RN-25b** (item 129) **Faxina única** em Configurações (só administração): lista as tarefas próprias que ficaram abertas depois de um ciente dado antes do RN-25a e, ao confirmar, conclui e arquiva as da lista, com o log em nome de quem confirmou. Fica de fora a tarefa que já teve ciente com o RN-25a e voltou pelo Desfazer. Ninguém é avisado (nem os seguidores por e-mail); a dona desarquiva em Arquivadas, se precisar. Sem nenhuma, o bloco não aparece.
 - **RN-26** **Reabrir** exige comentário com o motivo. A tarefa volta para "em andamento", marcada como reaberta, e o detentor é avisado.
 - **RN-27** Sem ciente, a tarefa fica pendente na tela do delegador **indefinidamente**. Não há prazo automático.
 - **RN-28** **Cancelar** uma delegação, aguardando aceite, em andamento ou devolvida, arquiva o cartão do subordinado como cancelado e o avisa. O cartão de origem fica livre para nova delegação. Quem delegou cancela pela tela Tarefas delegadas, ao abrir a tarefa delegada ou **de dentro da própria tarefa**, no bloco “Delegada para” (item 48). Na **devolvida** (item 75) e, desde o item 93, também na **aguardando aceite ou em andamento** (cancelar é **desistir** da tarefa; para ficar com ela existe Retomar), cancelar também **arquiva a tarefa de origem**, que vai para Arquivadas com a etiqueta “Cancelada” e volta ao quadro ao ser desarquivada; o Desfazer (RN-28a) a traz de volta junto. Exceção: se a tarefa de origem chegou a quem delegou por delegação de cima, ainda em aberto, ela continua no quadro.
@@ -345,7 +347,7 @@ Desde o item 37 (09/10/2026), o código que aparece é **só um número, com num
 | `PENDING_ACCEPT` / `IN_PROGRESS` | Devolver (justificativa) | subordinado | `DECLINED` | some do subordinado; aviso e e-mail ao delegador |
 | `IN_PROGRESS` | Concluir | subordinado | `AWAITING_ACK` | aviso e e-mail ao delegador |
 | `AWAITING_ACK` | Desmarcar conclusão | subordinado | `IN_PROGRESS` | registro no log |
-| `AWAITING_ACK` | Dar ciente | delegador | `ACKED` | arquiva; aviso e e-mail ao subordinado |
+| `AWAITING_ACK` | Dar ciente | delegador | `ACKED` | arquiva; aviso e e-mail ao subordinado; encerra a tarefa de origem do delegador (RN-25a) |
 | `AWAITING_ACK` | Reabrir (comentário) | delegador | `IN_PROGRESS` + `reopened` | aviso e e-mail ao subordinado |
 | `DECLINED` | Redelegar | delegador | `PENDING_ACCEPT` | mesmo código; novo destinatário possível |
 | `PENDING_ACCEPT` / `IN_PROGRESS` / `DECLINED` | Cancelar | delegador | `CANCELED` | arquiva; aviso ao subordinado; arquiva também a tarefa de origem (itens 75 e 93) |

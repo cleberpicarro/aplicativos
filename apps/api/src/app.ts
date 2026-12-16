@@ -479,8 +479,8 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
   });
   app.post('/api/delegations/:id/ack', async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params);
-    await inTx(req, (db) => deleg.ack(db, need(req), id));
-    return { ok: true };
+    const r = await inTx(req, (db) => deleg.ack(db, need(req), id));
+    return { ok: true, ...r };
   });
   app.post('/api/delegations/:id/reopen', async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params);
@@ -698,6 +698,16 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
   app.post('/api/admin/health/retry-mail', async (req) => {
     const a = needAdmin(req);
     return inTx(req, (db) => health.retryFailedMail(db, a));
+  });
+  // Item 129: faxina única das tarefas de origem que ficaram abertas depois do ciente (lista e confirmar).
+  app.get('/api/admin/acked-open', async (req) => {
+    const a = needAdmin(req);
+    return health.ackedOpenList(pool, a);
+  });
+  app.post('/api/admin/acked-open/close', async (req) => {
+    const a = needAdmin(req);
+    const { ids } = z.object({ ids: z.array(uuid).max(1000) }).parse(req.body);
+    return inTx(req, (db) => health.closeAckedOpen(db, a, ids));
   });
   app.get('/api/admin/users', async (req) => {
     needAdmin(req);
