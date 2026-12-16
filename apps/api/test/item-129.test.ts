@@ -86,39 +86,56 @@ describe('ciente conclui a tarefa de origem (item 129)', () => {
   });
 });
 
+/** Situação de antes do item 129: ciente dado (delegada arquivada) e a tarefa de origem aberta, sem nada no log dela. */
+async function oldAck(title: string) {
+  const x = await done(title);
+  await ctx.pool.query(`UPDATE delegations SET status = 'ACKED', acked_at = now() WHERE id = $1`, [x.d.delegationId]);
+  await ctx.pool.query('UPDATE cards SET archived_at = now() WHERE id = $1', [x.d.cardId]);
+  return x;
+}
+
 describe('faxina das antigas (item 129)', () => {
-  it('lista só as próprias abertas com ciente, fecha só as escolhidas, com o log em nome da administração', async () => {
-    // Situação de antes: ciente dado e origem aberta (o Desfazer deixa exatamente assim).
-    const a = await done('Antiga A');
-    await call('gest', 'POST', `/api/delegations/${a.d.delegationId}/ack`);
-    await call('gest', 'POST', `/api/cards/${a.t.id}/unarchive`);
-    await call('gest', 'POST', `/api/cards/${a.t.id}/uncomplete`);
-    const b = await done('Antiga B');
-    await call('gest', 'POST', `/api/delegations/${b.d.delegationId}/ack`);
-    await call('gest', 'POST', `/api/cards/${b.t.id}/unarchive`);
-    await call('gest', 'POST', `/api/cards/${b.t.id}/uncomplete`);
+  it('lista só as antigas, fecha só as escolhidas, sem e-mail aos seguidores, com o log em nome da administração', async () => {
+    const a = await oldAck('Antiga A');
+    const b = await oldAck('Antiga B');
+    // seguidor em dia: não recebe e-mail por causa da faxina
+    await ctx.pool.query(
+      `INSERT INTO card_followers (card_id, email, added_by, last_event_id) SELECT $1, 'fulano@nerus.com.br', $2, max(id) FROM card_events WHERE card_id = $1`,
+      [a.t.id, ctx.users.gest.id],
+    );
     // delegação ainda em aberto: não entra
     const open = await newTask(ctx, 'gest', 'Ainda delegada');
     await delegateTask(ctx, 'gest', open.id, 'func');
+    // ciente já com o item 129 e Desfazer (a pessoa quis continuar): não entra
+    const kept = await done('Mantida pelo Desfazer');
+    await call('gest', 'POST', `/api/delegations/${kept.d.delegationId}/ack`);
+    await call('gest', 'POST', `/api/cards/${kept.t.id}/unarchive`);
+    await call('gest', 'POST', `/api/cards/${kept.t.id}/uncomplete`);
 
     const list = (await call('admin', 'GET', '/api/admin/acked-open')).body;
     const titles = list.map((x: any) => x.title);
     expect(titles).toEqual(expect.arrayContaining(['Antiga A', 'Antiga B']));
     expect(titles).not.toContain('Ainda delegada');
+    expect(titles).not.toContain('Mantida pelo Desfazer');
     expect(list.find((x: any) => x.title === 'Antiga A')).toMatchObject({ owner: 'Gest Teste', childOwner: 'Func Teste' });
 
     // só os ids enviados (e que ainda estão na situação) são fechados
-    const r = await call('admin', 'POST', '/api/admin/acked-open/close', { ids: [a.t.id, open.id] });
+    const r = await call('admin', 'POST', '/api/admin/acked-open/close', { ids: [a.t.id, open.id, kept.t.id] });
     expect(r.body).toEqual({ closed: 1 });
     const pa = await card('gest', a.t.id);
     expect(pa.completedAt).not.toBeNull();
     expect(pa.archivedAt).not.toBeNull();
     expect((await card('gest', b.t.id)).archivedAt).toBeNull();
     expect((await card('gest', open.id)).archivedAt).toBeNull();
+    expect((await card('gest', kept.t.id)).archivedAt).toBeNull();
     const log = (await call('ceo', 'GET', `/api/cards/${a.t.id}/events`)).body;
     const ev = log.filter((e: any) => e.after?.auto === 'cleanup');
     expect(ev.map((e: any) => e.type).sort()).toEqual(['archived', 'completed']);
     expect(ev.every((e: any) => e.actor_name === 'Admin Teste')).toBe(true);
+    const f = (await ctx.pool.query(
+      `SELECT f.last_event_id = (SELECT max(id) FROM card_events WHERE card_id = $1) AS ok FROM card_followers f WHERE f.card_id = $1`, [a.t.id],
+    )).rows[0];
+    expect(f.ok).toBe(true);
     // a dona desarquiva pela tela Arquivadas, se precisar
     expect((await call('gest', 'POST', `/api/cards/${a.t.id}/unarchive`)).status).toBe(200);
   });

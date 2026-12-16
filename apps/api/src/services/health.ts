@@ -129,6 +129,8 @@ const ACKED_OPEN = `
    WHERE ch.status = 'ACKED' AND ch.delegator_id = c.owner_id
      AND c.archived_at IS NULL AND c.completed_at IS NULL AND c.list_id IS NOT NULL AND c.repeat_kind IS NULL
      AND NOT EXISTS (SELECT 1 FROM delegations pd WHERE pd.card_id = c.id)
+     -- Ciente dado já com o item 129: se a tarefa está aberta, foi o Desfazer (a pessoa quis continuar); fica de fora.
+     AND NOT EXISTS (SELECT 1 FROM card_events ev WHERE ev.card_id = c.id AND ev.type = 'completed' AND ev.after->>'auto' = 'ack')
      AND NOT EXISTS (SELECT 1 FROM delegations y WHERE y.parent_card_id = c.id AND y.status IN ('PENDING_ACCEPT','IN_PROGRESS','AWAITING_ACK','DECLINED'))`;
 
 export interface AckedOpen { id: string; num: number; title: string; owner: string; childNum: number; childOwner: string; ackedAt: string | null }
@@ -144,10 +146,16 @@ export async function closeAckedOpen(db: Db, a: Actor, ids: string[]): Promise<{
   if (!a.isAdmin) throw forbidden();
   const rows = await many(db, `${ACKED_OPEN} AND c.id = ANY($1::uuid[]) FOR UPDATE OF c`, [ids]);
   for (const r of rows) {
+    const before = await one(db, 'SELECT coalesce(max(id), 0) AS m FROM card_events WHERE card_id = $1', [r.id]);
     await db.query('UPDATE cards SET completed_at = now(), archived_at = now(), updated_at = now() WHERE id = $1', [r.id]);
     const meta = { auto: 'cleanup', childNum: r.child_num, by: a.name };
     await logEvent(db, r.id, a.id, 'completed', undefined, meta);
     await logEvent(db, r.id, a.id, 'archived', undefined, meta);
+    // Ninguém é avisado: os seguidores em dia não recebem e-mail por causa da faxina (os que tinham novidade pendente, sim).
+    await db.query(
+      `UPDATE card_followers SET last_event_id = (SELECT max(id) FROM card_events WHERE card_id = $1) WHERE card_id = $1 AND last_event_id >= $2`,
+      [r.id, before.m],
+    );
   }
   return { closed: rows.length };
 }

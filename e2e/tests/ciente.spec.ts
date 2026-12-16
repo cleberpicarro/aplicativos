@@ -1,11 +1,11 @@
-import { test, expect, entrar, outraPessoa, irPara, criarTarefa, abrirTarefa, dialogo, aviso, unico, api } from './apoio';
+import { test, expect, entrar, outraPessoa, irPara, criarTarefa, abrirTarefa, aviso, unico, api } from './apoio';
 
 /**
  * Item 129: dar ciente conclui e arquiva junto a tarefa de origem, com Desfazer no aviso. Depois do ciente, o bloco da
  * tarefa diz “Feita por …” e o cartão perde a etiqueta “Para …”. A faxina em Configurações fecha as que ficaram abertas.
  */
 test.describe('ciente encerra a tarefa de origem (item 129)', () => {
-  test('ciente com Desfazer; bloco “Feita por”; faxina pela administração', async ({ page, browser }) => {
+  test('ciente com Desfazer; bloco “Feita por”; a mantida não entra na faxina', async ({ page, browser }) => {
     const titulo = unico('Contratar fotógrafo');
     await entrar(page, 'paulo');
     await irPara(page, 'Tarefas');
@@ -42,19 +42,14 @@ test.describe('ciente encerra a tarefa de origem (item 129)', () => {
     await expect(box).toContainText('Ciente dado');
     await dlg.getByRole('button', { name: 'Fechar' }).click();
 
-    // A administração vê a tarefa na faxina e fecha.
+    // A tarefa mantida pelo Desfazer não entra na faxina da administração (que é só para as de antes do item 129).
     const admin = await outraPessoa(browser, 'renata');
     try {
       await admin.page.getByRole('link', { name: 'Configurações' }).click();
-      const bloco = admin.page.locator('section', { has: admin.page.getByRole('heading', { name: 'Tarefas abertas depois do ciente' }) });
-      await expect(bloco.getByText(titulo)).toBeVisible();
-      await bloco.getByRole('button', { name: /^Concluir e arquivar/ }).click();
-      await dialogo(admin.page, 'Concluir e arquivar').getByRole('button', { name: 'Concluir e arquivar' }).click();
-      await expect(bloco).toContainText(/concluídas? e arquivadas?\./);
+      await expect(admin.page.getByRole('heading', { name: 'Problemas nos últimos 7 dias' })).toBeVisible();
+      await expect(admin.page.getByText(titulo)).toHaveCount(0);
     } finally {
       await admin.fechar();
     }
-    await page.reload();
-    await expect(page.locator('article.kc', { hasText: titulo })).toHaveCount(0);
   });
 });
