@@ -75,14 +75,14 @@ test.describe('delegação de ponta a ponta', () => {
       await concluir(joao.page, paraJoao);
       await marina.page.reload();
       await precisa.locator('.row', { hasText: titulo }).getByRole('button', { name: 'Dar ciente' }).click();
-      await aviso(marina.page, 'Ciente dado. Tarefa arquivada.');
+      // Item 129: o ciente de Marina conclui junto a tarefa dela, que veio de Carlos (vai para o ciente dele).
+      await aviso(marina.page, /Ciente dado\. A sua tarefa #\d+ foi concluída junto e aguarda o ciente/);
 
-      // Marina conclui a dela; Carlos dá ciente pela tarefa
-      await concluir(marina.page, paraMarina);
+      // Carlos dá ciente pela tarefa; a dele, própria, é concluída e arquivada junto
       await page.reload();
       const dlgC = await abrirTarefa(page, paraMarina);
       await dlgC.getByRole('button', { name: 'Dar ciente' }).click();
-      await aviso(page, 'Ciente dado. Tarefa arquivada.');
+      await aviso(page, /Ciente dado\. A sua tarefa #\d+ foi concluída e arquivada junto\./);
       await expect(dlgC.getByText('Tarefa arquivada.')).toBeVisible();
 
       // Diretor vê o log; gestora não tem a aba de log

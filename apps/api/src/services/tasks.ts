@@ -9,6 +9,9 @@ import { openChildOf, settleNotices } from './delegation.js';
 
 const OPEN = ['PENDING_ACCEPT', 'IN_PROGRESS', 'AWAITING_ACK'];
 
+/** Item 129: marca no log que a conclusão/arquivamento foi automático (ao dar ciente) ou da faxina, com o número da delegada. */
+export type AutoClose = { auto: 'ack' | 'cleanup'; childNum: number; by?: string };
+
 function fmtDate(d: string | null, time?: string | null) {
   if (!d) return 'sem prazo';
   const [y, m, day] = d.split('-');
@@ -161,7 +164,8 @@ export async function moveCard(db: Db, actor: Actor, cardId: string, listId: str
   }
 }
 
-export async function completeCard(db: Db, actor: Actor, cardId: string) {
+/** `auto` (item 129): conclusão feita pelo sistema (ciente na delegada ou faxina); fica marcada no log. */
+export async function completeCard(db: Db, actor: Actor, cardId: string, auto?: AutoClose) {
   const { row, role } = await loadCard(db, actor, cardId, { lock: true });
   if (role !== 'owner') throw forbidden();
   if (row.archived_at) throw conflict('Tarefa arquivada.');
@@ -178,7 +182,7 @@ export async function completeCard(db: Db, actor: Actor, cardId: string) {
     throw conflict('Organize a tarefa pela caixa de entrada primeiro.');
   }
   await db.query('UPDATE cards SET completed_at = now(), updated_at = now() WHERE id = $1', [cardId]);
-  await logEvent(db, cardId, actor.id, 'completed');
+  await logEvent(db, cardId, actor.id, 'completed', undefined, auto);
   const next = row.repeat_kind && !row.d_id ? await createRepeat(db, actor, row) : null;
   return { next };
 }
@@ -299,14 +303,14 @@ function assertArchivable(row: any, role: string) {
   if (row.d_id) throw conflict('Quem arquiva esta tarefa é quem a delegou, ao dar o ciente.');
 }
 
-export async function archiveCard(db: Db, actor: Actor, cardId: string) {
+export async function archiveCard(db: Db, actor: Actor, cardId: string, auto?: AutoClose) {
   const { row, role } = await loadCard(db, actor, cardId, { lock: true });
   assertArchivable(row, role);
   if (row.archived_at) throw conflict('A tarefa já está arquivada.');
   if (!row.completed_at) throw conflict('Conclua a tarefa antes de arquivá-la.');
   if (await one(db, CHILD_OPEN, [cardId])) throw conflict('Esta tarefa tem uma delegação em aberto. Dê o ciente ou cancele a delegação antes de arquivar.');
   await db.query('UPDATE cards SET archived_at = now(), updated_at = now() WHERE id = $1', [cardId]);
-  await logEvent(db, cardId, actor.id, 'archived');
+  await logEvent(db, cardId, actor.id, 'archived', undefined, auto);
 }
 
 export async function unarchiveCard(db: Db, actor: Actor, cardId: string) {

@@ -153,7 +153,12 @@ describe('delegação: casos que faltavam (RN-16, RN-17, RN-20, RN-25, RN-26, RN
     expect(fromInbox.status).toBeGreaterThanOrEqual(400);
     await acceptTask(ctx, 'func', d.cardId);
     await call('func', 'POST', `/api/cards/${d.cardId}/complete`);
+    // Item 129: o ciente conclui e arquiva a tarefa de origem; o Desfazer do aviso (desarquivar + desfazer conclusão)
+    // devolve a tarefa ao quadro, e aí ela pode ser delegada de novo (RN-17).
     await call('gest', 'POST', `/api/delegations/${d.delegationId}/ack`);
+    expect((await call('gest', 'POST', `/api/cards/${t.id}/delegate`, { toUserId: ctx.users.func2.id })).status).toBe(409);
+    expect((await call('gest', 'POST', `/api/cards/${t.id}/unarchive`)).status).toBe(200);
+    expect((await call('gest', 'POST', `/api/cards/${t.id}/uncomplete`)).status).toBe(200);
     const again = await delegateTask(ctx, 'gest', t.id, 'func2');
     expect(again.code).not.toBe(d.code);
     const done = await newTask(ctx, 'gest', 'Pronta');

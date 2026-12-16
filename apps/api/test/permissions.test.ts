@@ -286,6 +286,8 @@ describe('permissões em massa (frente 2)', () => {
       { method: 'GET', url: '/api/admin/usage?from=2026-11-01&to=2026-11-30', route: 'GET /api/admin/usage' },
       { method: 'GET', url: '/api/admin/health', route: 'GET /api/admin/health' },
       { method: 'POST', url: '/api/admin/health/retry-mail', route: 'POST /api/admin/health/retry-mail' },
+      { method: 'GET', url: '/api/admin/acked-open', route: 'GET /api/admin/acked-open' },
+      { method: 'POST', url: '/api/admin/acked-open/close', body: { ids: [] }, route: 'POST /api/admin/acked-open/close' },
     ];
     for (const who of ['ceo', 'dir', 'gest', 'func']) {
       for (const r of routes) expect((await call(who, r.method, r.url, r.body)).status, `${who} ${r.method} ${r.url}`).toBe(403);
@@ -345,7 +347,7 @@ describe('permissões em massa (frente 2)', () => {
       'POST /api/delegations/:id/ack', 'POST /api/delegations/:id/reopen', 'POST /api/delegations/:id/cancel', 'POST /api/delegations/:id/redelegate',
       'POST /api/delegations/:id/no-pass', 'POST /api/delegations/:id/undo-cancel', 'POST /api/delegations/:id/resume', 'POST /api/delegations/:id/nudge', 'GET /api/boards/:id/match', 'POST /api/boards/:id/archive', 'POST /api/boards/:id/unarchive',
       'GET /api/admin/users/:id/deactivation', 'POST /api/admin/users/:id/deactivate', 'GET /api/admin/users/:id/export', 'POST /api/admin/users/:id/anonymize',
-      'GET /api/admin/users', 'POST /api/admin/users', 'GET /api/admin/settings', 'PATCH /api/admin/settings', 'GET /api/admin/health', 'GET /api/admin/substitutions', 'GET /api/admin/usage', 'POST /api/admin/health/retry-mail', 'PATCH /api/admin/users/:id', 'POST /api/admin/users/:id/transfer-management',
+      'GET /api/admin/users', 'POST /api/admin/users', 'GET /api/admin/settings', 'PATCH /api/admin/settings', 'GET /api/admin/health', 'GET /api/admin/substitutions', 'GET /api/admin/usage', 'POST /api/admin/health/retry-mail', 'GET /api/admin/acked-open', 'POST /api/admin/acked-open/close', 'PATCH /api/admin/users/:id', 'POST /api/admin/users/:id/transfer-management',
       'POST /api/admin/users/:id/active', 'POST /api/admin/users/:id/invite', 'PATCH /api/filters/:id', 'DELETE /api/filters/:id',
       'POST /api/cards/:id/accept-delegate', 'POST /api/inbox/discard', 'POST /api/inbox/restore',
       'POST /api/cards/:id/followers', 'POST /api/cards/:id/followers/remove',

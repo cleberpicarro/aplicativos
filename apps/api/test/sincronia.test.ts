@@ -42,9 +42,11 @@ describe('ciclo completo (item 122)', () => {
     expect((await counts('gest')).needAction).toBe(1);
     expect((await call('gest', 'POST', `/api/delegations/${d2.delegationId}/ack`)).status).toBe(200);
     expect((await counts('gest')).needAction).toBe(0);
-    expect((await call('gest', 'POST', `/api/cards/${d1.cardId}/complete`)).status).toBe(200);
+    // Item 129: o ciente do gestor já concluiu a tarefa dele, que aguarda o ciente do diretor.
+    expect((await card('gest', d1.cardId)).card.delegation.status).toBe('AWAITING_ACK');
     expect((await call('dir', 'POST', `/api/delegations/${d1.delegationId}/ack`)).status).toBe(200);
     expect((await card('dir', p.id)).card.child.status).toBe('ACKED');
+    expect((await card('dir', p.id)).card.archivedAt).not.toBeNull();
     // os avisos de "aguardando ciente" foram resolvidos pelo ciente
     expect((await notes('gest')).filter((n) => n.type === 'completed' && !n.read_at)).toHaveLength(0);
     expect((await notes('dir')).filter((n) => n.type === 'completed' && !n.read_at)).toHaveLength(0);
@@ -101,8 +103,9 @@ describe('tarefa repassada para baixo (item 122)', () => {
     // aguardando ciente também conta: primeiro o ciente, depois conclui
     await call('func', 'POST', `/api/cards/${d2.cardId}/complete`);
     expect((await call('gest', 'POST', `/api/cards/${d1.cardId}/complete`)).status).toBe(409);
+    // Item 129: com o ciente, a tarefa do meio é concluída junto (vai para o ciente de quem delegou a ela).
     await call('gest', 'POST', `/api/delegations/${d2.delegationId}/ack`);
-    expect((await call('gest', 'POST', `/api/cards/${d1.cardId}/complete`)).status).toBe(200);
+    expect((await card('gest', d1.cardId)).card.delegation.status).toBe('AWAITING_ACK');
   });
 
   it('cancelar leva junto a delegação repassada para baixo; o Desfazer traz as duas de volta', async () => {

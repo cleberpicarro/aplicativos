@@ -42,7 +42,8 @@ describe('tarefas arquivadas (item 35)', () => {
     await call('gest', 'POST', '/api/cards/undo-create', { ids: [undone.id] });
 
     const all = (await call('gest', 'GET', '/api/archived')).body;
-    expect(all.items.map((x: any) => x.title).sort()).toEqual(['Contrato do galpão', 'Pesquisa de fornecedores', 'Relatório de vendas arquivado']);
+    // Item 129: o ciente arquiva também a tarefa de origem (própria), por isso o título aparece duas vezes.
+    expect(all.items.map((x: any) => x.title).sort()).toEqual(['Contrato do galpão', 'Pesquisa de fornecedores', 'Pesquisa de fornecedores', 'Relatório de vendas arquivado']);
     const del = all.items.find((x: any) => x.kind === 'delegated');
     expect(del.delegatedTo).toBe('Func Teste');
     expect(del.boardName).toBeNull(); // o quadro do subordinado não aparece
@@ -54,7 +55,7 @@ describe('tarefas arquivadas (item 35)', () => {
     expect((await call('gest', 'GET', `/api/archived?q=${own.code}`)).body.items.map((x: any) => x.id)).toEqual([own.id]);
     expect((await call('gest', 'GET', `/api/archived?q=${Number(own.code.slice(3))}`)).body.items.map((x: any) => x.id)).toContain(own.id);
     expect((await call('gest', 'GET', '/api/archived?q=galp%C3%A3o')).body.items.map((x: any) => x.title)).toEqual(['Contrato do galpão']);
-    expect((await call('gest', 'GET', '/api/archived?q=fornecedores')).body.items).toHaveLength(1);
+    expect((await call('gest', 'GET', '/api/archived?q=fornecedores')).body.items).toHaveLength(2);
 
     // quem recebeu não vê a tarefa arquivada pelo superior; outros não veem nada do gest
     expect((await call('func', 'GET', '/api/archived')).body.items).toEqual([]);

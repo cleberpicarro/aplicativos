@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post, type Card } from '../lib/api';
-import { cardNo, firstName, nudgeLine } from '../lib/format';
+import { cardNo, firstName, nudgeLine, plural } from '../lib/format';
 import { go } from '../lib/router';
 import { Dialog, ErrorText, useMe, useToast } from './ui';
 
@@ -44,6 +44,53 @@ export function useAction() {
     }
   }
   return { run, busy, error, setError };
+}
+
+/**
+ * Item 129: "Dar ciente". A tarefa delegada é arquivada e a de origem, se for de quem deu o ciente, é concluída junto
+ * (e arquivada, quando é própria). O aviso diz isso e traz Desfazer, que devolve só a tarefa de origem ao quadro,
+ * em andamento; o ciente continua dado.
+ */
+export function useAck() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const ack = async (delegationId: string) => {
+    let r: { parent?: { id: string; num: number; archived: boolean; completed: boolean; open: number } | null } | undefined;
+    setBusy(true);
+    try {
+      r = await post(`/delegations/${delegationId}/ack`);
+      await qc.invalidateQueries();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+    const p = r?.parent;
+    if (!p) {
+      toast('Ciente dado. Tarefa arquivada.');
+      return true;
+    }
+    const left = p.open ? ` ${plural(p.open, '1 item do checklist ficou sem marcar.', `${p.open} itens do checklist ficaram sem marcar.`)}` : '';
+    toast(p.archived
+      ? `Ciente dado. A sua tarefa ${cardNo(p.num)} foi ${p.completed ? 'concluída e arquivada' : 'arquivada'} junto.${left}`
+      : `Ciente dado. A sua tarefa ${cardNo(p.num)} foi concluída junto e aguarda o ciente de quem a delegou a você.${left}`, 'ok', {
+      label: 'Desfazer',
+      onClick: async () => {
+        try {
+          if (p.archived) await post(`/cards/${p.id}/unarchive`);
+          if (p.completed) await post(`/cards/${p.id}/uncomplete`);
+          await qc.invalidateQueries();
+          toast(`A sua tarefa ${cardNo(p.num)} voltou para o quadro${p.completed ? ', em andamento' : ''}. O ciente continua dado.`);
+        } catch (e) {
+          toast((e as Error).message, 'error');
+        }
+      },
+    });
+    return true;
+  };
+  return { ack, busy };
 }
 
 /**

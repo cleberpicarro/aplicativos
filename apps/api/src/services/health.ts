@@ -3,6 +3,7 @@ import { one, many, type Db, type Pool } from '../lib/db.js';
 import { forbidden } from '../lib/errors.js';
 import type { Actor } from './actors.js';
 import { queueEmail } from './notify.js';
+import { logEvent } from './events.js';
 
 /*
  * Item 100 (revisão geral, R5): alguém fica sabendo quando algo dá errado.
@@ -109,6 +110,46 @@ async function summary(db: Db, since: string): Promise<HealthSummary> {
 export async function getHealth(db: Db, a: Actor): Promise<HealthSummary> {
   if (!a.isAdmin) throw forbidden();
   return summary(db, new Date(Date.now() - 7 * 86400_000).toISOString());
+}
+
+/*
+ * Item 129: faxina única das tarefas que ficaram abertas depois do ciente. Antes do item 129, dar ciente arquivava só a
+ * tarefa delegada; a de origem, de quem deu o ciente, ficava aberta com "Delegada para … · Arquivada" (ex.: #112 do Cleber).
+ * Entram só as tarefas próprias (não recebidas de cima), abertas num quadro, sem repetição, cuja última delegação teve
+ * ciente de quem é dono delas e sem outra delegação aberta. A administração vê a lista e confirma; cada tarefa é concluída
+ * e arquivada, com o log em nome de quem confirmou. Desfazer: Arquivadas > Desarquivar e, na tarefa, Desfazer conclusão.
+ */
+const ACKED_OPEN = `
+  SELECT c.id, c.num, c.title, o.name AS owner, chc.num AS child_num, cho.name AS child_owner, ch.acked_at
+    FROM cards c
+    JOIN users o ON o.id = c.owner_id
+    JOIN LATERAL (SELECT * FROM delegations x WHERE x.parent_card_id = c.id AND x.status <> 'CANCELED' ORDER BY x.created_at DESC LIMIT 1) ch ON true
+    JOIN cards chc ON chc.id = ch.card_id
+    JOIN users cho ON cho.id = chc.owner_id
+   WHERE ch.status = 'ACKED' AND ch.delegator_id = c.owner_id
+     AND c.archived_at IS NULL AND c.completed_at IS NULL AND c.list_id IS NOT NULL AND c.repeat_kind IS NULL
+     AND NOT EXISTS (SELECT 1 FROM delegations pd WHERE pd.card_id = c.id)
+     AND NOT EXISTS (SELECT 1 FROM delegations y WHERE y.parent_card_id = c.id AND y.status IN ('PENDING_ACCEPT','IN_PROGRESS','AWAITING_ACK','DECLINED'))`;
+
+export interface AckedOpen { id: string; num: number; title: string; owner: string; childNum: number; childOwner: string; ackedAt: string | null }
+
+export async function ackedOpenList(db: Db, a: Actor): Promise<AckedOpen[]> {
+  if (!a.isAdmin) throw forbidden();
+  const rows = await many(db, `${ACKED_OPEN} ORDER BY o.name, c.num`);
+  return rows.map((r) => ({ id: r.id, num: r.num, title: r.title, owner: r.owner, childNum: r.child_num, childOwner: r.child_owner, ackedAt: r.acked_at ? new Date(r.acked_at).toISOString() : null }));
+}
+
+/** Fecha só as que a administração viu na lista (`ids`) e que ainda estão nessa situação agora. */
+export async function closeAckedOpen(db: Db, a: Actor, ids: string[]): Promise<{ closed: number }> {
+  if (!a.isAdmin) throw forbidden();
+  const rows = await many(db, `${ACKED_OPEN} AND c.id = ANY($1::uuid[]) FOR UPDATE OF c`, [ids]);
+  for (const r of rows) {
+    await db.query('UPDATE cards SET completed_at = now(), archived_at = now(), updated_at = now() WHERE id = $1', [r.id]);
+    const meta = { auto: 'cleanup', childNum: r.child_num, by: a.name };
+    await logEvent(db, r.id, a.id, 'completed', undefined, meta);
+    await logEvent(db, r.id, a.id, 'archived', undefined, meta);
+  }
+  return { closed: rows.length };
 }
 
 /** Põe de novo na fila os e-mails que falharam nos últimos 7 dias (por exemplo, depois que o limite do Gmail voltou). */

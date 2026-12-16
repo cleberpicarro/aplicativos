@@ -396,11 +396,22 @@ describe('fluxo ponta a ponta (critério 15)', () => {
     const df = await delegateTask(ctx, 'gest', dg.cardId, 'func');
     await acceptTask(ctx, 'func', df.cardId);
     await call('func', 'POST', `/api/cards/${df.cardId}/complete`);
-    expect((await call('gest', 'POST', `/api/delegations/${df.delegationId}/ack`)).status).toBe(200);
-    expect((await call('gest', 'POST', `/api/cards/${dg.cardId}/complete`)).status).toBe(200);
-    expect((await call('dir', 'POST', `/api/delegations/${dg.delegationId}/ack`)).status).toBe(200);
+    // Item 129: o ciente do gestor conclui junto a tarefa dele, que veio do diretor (vai para o ciente do diretor).
+    const ackG = await call('gest', 'POST', `/api/delegations/${df.delegationId}/ack`);
+    expect(ackG.status).toBe(200);
+    expect(ackG.body.parent).toMatchObject({ id: dg.cardId, archived: false });
+    const mid = (await call('gest', 'GET', `/api/cards/${dg.cardId}`)).body.card;
+    expect(mid.completedAt).not.toBeNull();
+    expect(mid.archivedAt).toBeNull();
+    expect(mid.delegation.status).toBe('AWAITING_ACK');
+    // O ciente do diretor conclui e arquiva a tarefa própria dele.
+    const ackD = await call('dir', 'POST', `/api/delegations/${dg.delegationId}/ack`);
+    expect(ackD.status).toBe(200);
+    expect(ackD.body.parent).toMatchObject({ id: t.id, archived: true });
     const parent = (await call('dir', 'GET', `/api/cards/${t.id}`)).body.card;
     expect(parent.child.status).toBe('ACKED');
+    expect(parent.completedAt).not.toBeNull();
+    expect(parent.archivedAt).not.toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ import { ownList } from './boards.js';
 import { logEvent } from './events.js';
 import { notify } from './notify.js';
 import { copyFollowers } from './followers.js';
+import { completeCard, archiveCard, type AutoClose } from './tasks.js';
 
 const first = (name: string) => name.split(' ')[0];
 
@@ -204,6 +205,34 @@ export async function ack(db: Db, actor: Actor, delegationId: string) {
   await logEvent(db, card.id, actor.id, 'acked');
   await settleNotices(db, actor.id, card.id);
   await notify(db, card.owner_id, 'acked', `${first(actor.name)} deu ciente: tarefa arquivada`, cardRef(card));
+  // Item 129: a tarefa de origem de quem deu o ciente é concluída (e arquivada, se for própria) junto. O aviso traz Desfazer.
+  const parent = d.parent_card_id ? await closeParent(db, actor, d.parent_card_id, { auto: 'ack', childNum: card.num }) : null;
+  return { parent };
+}
+
+export type ClosedParent = { id: string; num: number; title: string; archived: boolean; completed: boolean; open: number };
+
+/**
+ * Item 129: depois do ciente, a tarefa de origem deixa de esperar algo. Só mexe se ela é de quem deu o ciente, está aberta
+ * num quadro e não tem outra delegação para baixo em aberto. Própria: concluída e arquivada. Recebida de cima (em andamento):
+ * só concluída, e vai para o ciente de quem delegou a ela. Própria já concluída: só arquivada. `open` = itens do checklist ainda desmarcados (só para o aviso).
+ */
+export async function closeParent(db: Db, actor: Actor, parentId: string, auto: AutoClose): Promise<ClosedParent | null> {
+  const p = await one(
+    db,
+    `SELECT c.id, c.num, c.title, c.owner_id, c.list_id, c.completed_at, c.archived_at, pd.id AS pd_id, pd.status AS pd_status,
+       (SELECT count(*) FROM checklist_items i WHERE i.card_id = c.id AND NOT i.done)::int AS open
+       FROM cards c LEFT JOIN delegations pd ON pd.card_id = c.id WHERE c.id = $1 FOR UPDATE OF c`,
+    [parentId],
+  );
+  if (!p || p.owner_id !== actor.id || p.archived_at || !p.list_id) return null;
+  // Já concluída: a própria só é arquivada; a recebida de cima já está com quem delegou a ela.
+  if (p.completed_at && p.pd_id) return null;
+  if (!p.completed_at && p.pd_id && p.pd_status !== 'IN_PROGRESS') return null;
+  if (await openChildOf(db, p.id)) return null;
+  if (!p.completed_at) await completeCard(db, actor, p.id, auto);
+  if (!p.pd_id) await archiveCard(db, actor, p.id, auto);
+  return { id: p.id, num: p.num, title: p.title, archived: !p.pd_id, completed: !p.completed_at, open: p.open };
 }
 
 export async function reopen(db: Db, actor: Actor, delegationId: string, comment: string) {
