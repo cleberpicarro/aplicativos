@@ -8,6 +8,7 @@ import * as tasks from './tasks.js';
 import { inbox } from './delegation.js';
 import { tableRows, type Condition } from './table.js';
 import { logEvent } from './events.js';
+import { CONSULTA_TOOLS, tasksTool, historyTool } from './mcpConsulta.js';
 
 /**
  * Item 65: conector MCP (Model Context Protocol). O assistente de IA (Claude ou outro compatível)
@@ -23,6 +24,8 @@ const INSTRUCTIONS =
   'SyncTasks é o app de tarefas da Nerus. Use listar_quadros para saber os quadros e fases da pessoa; ' +
   'criar_tarefas para criar tarefas (sem quadro, vão para a caixa de entrada); ver_tarefas para consultar as tarefas dela; ' +
   'editar_tarefa para mudar título, descrição ou prazo de uma tarefa dela (pelo número, como #12, ou pelo link). ' +
+  'consultar_tarefas e historico_atividades são só leitura: gestores (CEO, diretores e gestores) consultam as tarefas e o histórico de qualquer pessoa, ' +
+  'com filtros e páginas de 50; as demais pessoas, só os próprios. ' +
   'Datas no formato AAAA-MM-DD, no fuso de Brasília. Antes de criar ou editar, confirme com a pessoa o que vai mudar.';
 
 const TOOLS = [
@@ -351,7 +354,7 @@ export async function handleRpc(pool: Pool, actor: Actor, msg: Rpc) {
     case 'ping':
       return ok(msg.id, {});
     case 'tools/list':
-      return ok(msg.id, { tools: TOOLS });
+      return ok(msg.id, { tools: [...TOOLS, ...CONSULTA_TOOLS] });
     case 'tools/call': {
       const name = msg.params?.name;
       const args = msg.params?.arguments ?? {};
@@ -361,6 +364,8 @@ export async function handleRpc(pool: Pool, actor: Actor, msg: Rpc) {
         else if (name === 'criar_tarefas') text = await createTool(pool, actor, args);
         else if (name === 'ver_tarefas') text = await listTool(pool, actor, args);
         else if (name === 'editar_tarefa') text = await editTool(pool, actor, args);
+        else if (name === 'consultar_tarefas') { needHierarchy(actor); text = await tasksTool(pool, actor, args); }
+        else if (name === 'historico_atividades') { needHierarchy(actor); text = await historyTool(pool, actor, args); }
         else return fail(msg.id, -32602, `Ferramenta desconhecida: ${String(name)}.`);
         return ok(msg.id, { content: [{ type: 'text', text }] });
       } catch (err) {
