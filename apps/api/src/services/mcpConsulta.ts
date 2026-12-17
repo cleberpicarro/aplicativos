@@ -105,11 +105,12 @@ async function target(pool: Pool, actor: Actor, wanted: string | undefined, allo
   const w = wanted?.trim();
   const self = { id: actor.id, name: actor.name, active: true };
   if (!isManager(actor)) {
+    // Não gestor: só confere se o texto é ela mesma (nome, parte do nome ou e-mail), sem procurar na lista de pessoas.
     if (!w) return self;
-    if (allowAll && norm(w) === 'todas') throw new HttpError(403, 'Só gestores (CEO, diretores e gestores) consultam o histórico de outras pessoas.');
-    const p = await findPerson(pool, w);
-    if (p.id !== actor.id) throw new HttpError(403, 'Só gestores (CEO, diretores e gestores) consultam as tarefas e o histórico de outras pessoas. Você vê as suas.');
-    return self;
+    const me = await many<{ email: string }>(pool, 'SELECT email FROM users WHERE id = $1', [actor.id]);
+    const n = norm(w);
+    if (norm(actor.name).includes(n) || norm(me[0]?.email ?? '') === n) return self;
+    throw new HttpError(403, 'Só gestores (CEO, diretores e gestores) consultam as tarefas e o histórico de outras pessoas. Você vê as suas.');
   }
   if (!w) return allowAll ? self : null;
   if (allowAll && ['todas', 'todos'].includes(norm(w))) return null;
@@ -239,6 +240,24 @@ const historySchema = z.object({
   pagina: z.number().int().min(1).max(100000).default(1),
 });
 
+const cut = (s: string) => (s.length > 220 ? `${s.slice(0, 220)}…` : s);
+
+/**
+ * Comentário e motivo de reabertura mostram o texto de hoje, nunca o de antes de editar ou excluir
+ * (o texto antigo fica só no log da tarefa, que é de admin, CEO e diretores).
+ */
+function describeNow(r: { type: string; before: any; after: any; comment_body: string | null; comment_deleted: boolean | null }) {
+  if (r.type === 'comment_added') {
+    if (r.comment_body === null) return 'comentou';
+    return r.comment_deleted ? 'comentou (comentário excluído depois)' : `comentou: “${cut(r.comment_body)}”`;
+  }
+  if (r.type === 'reopened') {
+    if (r.comment_body === null) return 'reabriu a tarefa';
+    return r.comment_deleted ? 'reabriu a tarefa (motivo excluído depois)' : `reabriu a tarefa: “${cut(r.comment_body)}”`;
+  }
+  return describeEvent(r);
+}
+
 export async function historyTool(pool: Pool, actor: Actor, args: unknown) {
   const parsed = historySchema.safeParse(args ?? {});
   if (!parsed.success) throw invalid(parsed.error);
@@ -265,7 +284,7 @@ export async function historyTool(pool: Pool, actor: Actor, args: unknown) {
     pool,
     `SELECT e.type, e.before, e.after, ${fmt('e.created_at')} AS at, a.name AS actor_name,
             c.num, c.title, o.name AS owner_name, c.owner_id,
-            (SELECT cm.deleted_at IS NOT NULL FROM comments cm WHERE cm.id::text = e.after->>'commentId') AS comment_deleted,
+            cm.body AS comment_body, cm.deleted_at IS NOT NULL AS comment_deleted,
             count(*) OVER () AS total,
             to_char(coalesce(${p(parsed.data.de ?? null)}::date, ${TODAY} - 7), 'DD/MM/YYYY') AS d_from,
             to_char(coalesce(${p(parsed.data.ate ?? null)}::date, ${TODAY}), 'DD/MM/YYYY') AS d_to
@@ -273,6 +292,15 @@ export async function historyTool(pool: Pool, actor: Actor, args: unknown) {
        JOIN cards c ON c.id = e.card_id
        JOIN users o ON o.id = c.owner_id
        LEFT JOIN users a ON a.id = e.actor_id
+       -- Texto atual do comentário (item 124): pelo commentId; nos registros antigos e no motivo do "Reabrir",
+       -- pelo comentário gravado na mesma transação (mesma tarefa, autor e horário).
+       LEFT JOIN LATERAL (
+         SELECT x.body, x.deleted_at FROM comments x
+          WHERE e.type IN ('comment_added', 'reopened') AND x.card_id = e.card_id
+            AND (x.id::text = e.after->>'commentId'
+                 OR (e.after->>'commentId' IS NULL AND x.created_at = e.created_at AND x.author_id = e.actor_id))
+          LIMIT 1
+       ) cm ON true
       WHERE ${where.join(' AND ')}
       ORDER BY e.created_at DESC, e.id DESC
       LIMIT ${PAGE_SIZE} OFFSET ${(pagina - 1) * PAGE_SIZE}`,
@@ -282,7 +310,7 @@ export async function historyTool(pool: Pool, actor: Actor, args: unknown) {
   if (!rows.length) return pagina > 1 ? `Não há página ${pagina}.` : `Nenhuma atividade de ${who} no período.`;
   const total = Number(rows[0].total);
   const lines = rows.map((r) => {
-    const what = r.type === 'comment_added' && r.comment_deleted ? 'comentou (comentário excluído depois)' : describeEvent(r);
+    const what = describeNow(r);
     const owner = r.owner_id === (person?.id ?? null) ? '' : ` (de ${r.owner_name})`;
     return `- ${r.at} — ${person ? '' : `${r.actor_name ?? 'Sistema'} — `}${what} — #${r.num} ${r.title}${owner}`;
   });

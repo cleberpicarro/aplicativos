@@ -344,6 +344,11 @@ describe('consultas de gestor pelo conector (item 130)', () => {
     expect((await text(f, 'historico_atividades', { pessoa: 'Gest Teste' })).err).toBe(true);
     expect((await text(f, 'historico_atividades', { pessoa: 'todas' })).err).toBe(true);
     expect((await text(f, 'historico_atividades', {})).text).toContain('Atividades de Func Teste');
+    // Texto que não é ela mesma não lista nomes de ninguém.
+    const amb = await text(f, 'consultar_tarefas', { responsavel: 'Teste' });
+    expect(amb.text).not.toContain('Mais de uma pessoa');
+    const first = await text(f, 'consultar_tarefas', { responsavel: 'Func', busca: 'G130' });
+    expect(first.err).toBe(false);
   });
 
   it('gestor sem responsável vê todas as pessoas, em páginas de 50', async () => {
@@ -393,6 +398,24 @@ describe('consultas de gestor pelo conector (item 130)', () => {
     expect(before.text).toContain('Nenhuma atividade');
     const all = await text(dir, 'historico_atividades', { pessoa: 'todas', tipos: ['comentario'] });
     expect(all.text).toContain('Gest2 Teste — comentou');
+
+    // Comentário editado ou excluído: o histórico mostra o texto de hoje, nunca o de antes (item 124).
+    const c1 = (await call('gest2', 'POST', `/api/cards/${t.id}/comments`, { body: 'H130 texto antigo' })).body;
+    const c1id = c1.id ?? c1.comment?.id ?? (await ctx.pool.query(`SELECT id FROM comments WHERE body = 'H130 texto antigo'`)).rows[0].id;
+    expect((await call('gest2', 'PATCH', `/api/cards/${t.id}/comments/${c1id}`, { body: 'H130 texto novo' })).status).toBe(200);
+    const c2 = (await ctx.pool.query(`SELECT id FROM comments WHERE body = 'Comentário H130'`)).rows[0].id;
+    expect((await call('gest2', 'DELETE', `/api/cards/${t.id}/comments/${c2}`)).status).toBe(200);
+    // Recado da delegação (gravado sem commentId), excluído depois.
+    const d2 = await newTask(ctx, 'gest2', 'H130 delegada com recado');
+    const del2 = (await call('gest2', 'POST', `/api/cards/${d2.id}/delegate`, { toUserId: ctx.users.func3.id, note: 'H130 recado secreto' })).body;
+    const note = (await ctx.pool.query(`SELECT id FROM comments WHERE body = 'H130 recado secreto'`)).rows[0].id;
+    expect((await call('gest2', 'DELETE', `/api/cards/${del2.cardId}/comments/${note}`)).status).toBe(200);
+    const h2 = (await text(dir, 'historico_atividades', { pessoa: 'Gest2 Teste', tipos: ['comentario'] })).text;
+    expect(h2).toContain('comentou: “H130 texto novo”');
+    expect(h2).not.toContain('H130 texto antigo');
+    expect(h2).not.toContain('Comentário H130');
+    expect(h2).not.toContain('H130 recado secreto');
+    expect(h2.match(/comentário excluído depois/g)?.length).toBe(2);
 
     // Só leitura: nada mudou nas tarefas consultadas.
     const card = (await call('gest2', 'GET', `/api/cards/${t.id}`)).body.card;
