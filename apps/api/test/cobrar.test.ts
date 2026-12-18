@@ -147,12 +147,12 @@ describe('Retomar e Cancelar na delegação em aberto (item 93)', () => {
     expect((await call('func', 'GET', '/api/inbox')).body.find((c: any) => c.id === d.cardId)).toBeUndefined();
   });
 
-  it('Cancelar: desiste da tarefa; a pessoa é avisada e a origem vai para Arquivadas', async () => {
+  it('Cancelar: a pessoa é avisada e a origem continua no quadro de quem delegou (item 131)', async () => {
     const p = await newTask(ctx, 'gest', 'Desistir da delegada');
     const d = await delegateTask(ctx, 'gest', p.id, 'func');
     const r = await call('gest', 'POST', `/api/delegations/${d.delegationId}/cancel`);
-    expect(r.body).toMatchObject({ ok: true, parentArchived: true });
-    expect((await card('gest', p.id)).card.archivedAt).not.toBeNull();
+    expect(r.body).toMatchObject({ ok: true, parentArchived: false });
+    expect((await card('gest', p.id)).card).toMatchObject({ archivedAt: null, child: null });
     const n = (await call('func', 'GET', '/api/notifications')).body;
     expect(JSON.stringify(n)).toContain('Gest cancelou a delegação: você não precisa mais fazer esta tarefa');
   });

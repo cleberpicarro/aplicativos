@@ -1,4 +1,4 @@
-/** Item 75: as três saídas da tarefa devolvida (Redelegar, Cancelar arquivando a origem e Retomar). */
+/** Item 75: as três saídas da tarefa devolvida (Redelegar, Cancelar e Retomar). Item 131: cancelar não arquiva mais a origem. */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { setup, api, newTask, delegateTask, acceptTask, type Ctx } from './helpers.js';
 
@@ -24,15 +24,17 @@ async function declined(title: string) {
 const card = async (who: string, id: string) => (await call(who, 'GET', `/api/cards/${id}`)).body;
 
 describe('cancelar uma devolvida (item 75)', () => {
-  it('arquiva também a tarefa de origem; o Desfazer a traz de volta ao mesmo lugar e número', async () => {
+  it('a tarefa de origem continua no quadro de quem delegou, no mesmo lugar (item 131); o Desfazer traz a delegação de volta', async () => {
     const { p, d } = await declined('Cancelar devolvida');
     const before = (await card('gest', p.id)).card;
-    expect((await call('gest', 'POST', `/api/delegations/${d.delegationId}/cancel`)).status).toBe(200);
-    expect((await card('gest', p.id)).card.archivedAt).not.toBeNull();
+    const r = await call('gest', 'POST', `/api/delegations/${d.delegationId}/cancel`);
+    expect(r.status).toBe(200);
+    expect(r.body.parentArchived).toBe(false);
+    expect((await card('gest', p.id)).card).toMatchObject({ archivedAt: null, completedAt: null, listId: before.listId, num: before.num, child: null });
     const arch = (await call('gest', 'GET', '/api/archived')).body.items;
-    expect(arch.find((i: any) => i.id === p.id)).toMatchObject({ canceled: true, discarded: false });
+    expect(arch.find((i: any) => i.id === p.id)).toBeUndefined();
     const log = (await call('dir', 'GET', `/api/cards/${p.id}/events`)).body.find((e: any) => e.type === 'child_canceled');
-    expect(log.after.archived).toBe(true);
+    expect(log.after.archived).toBeUndefined();
 
     expect((await call('gest', 'POST', `/api/delegations/${d.delegationId}/undo-cancel`)).status).toBe(200);
     const back = (await card('gest', p.id)).card;
@@ -40,24 +42,38 @@ describe('cancelar uma devolvida (item 75)', () => {
     expect(back.child).toMatchObject({ status: 'DECLINED' });
   });
 
-  it('desarquivar a origem em Arquivadas a devolve ao quadro, livre para delegar de novo', async () => {
-    const { p, d } = await declined('Cancelar e desarquivar');
+  it('depois de cancelar, a origem fica livre para delegar de novo', async () => {
+    const { p, d } = await declined('Cancelar e delegar de novo');
     await call('gest', 'POST', `/api/delegations/${d.delegationId}/cancel`);
-    expect((await call('gest', 'POST', `/api/cards/${p.id}/unarchive`)).status).toBe(200);
-    expect((await card('gest', p.id)).card).toMatchObject({ archivedAt: null, child: null });
     expect((await call('gest', 'POST', `/api/cards/${p.id}/delegate`, { toUserId: ctx.users.func2.id })).status).toBe(200);
   });
 
-  it('em andamento, o Cancelar também arquiva a origem (item 93: cancelar é desistir; para ficar com ela, Retomar)', async () => {
+  it('em andamento, o Cancelar também deixa a origem no quadro de quem delegou (item 131)', async () => {
     const p = await newTask(ctx, 'gest', 'Cancelar em andamento');
     const d = await delegateTask(ctx, 'gest', p.id, 'func');
     await acceptTask(ctx, 'func', d.cardId);
     const r = await call('gest', 'POST', `/api/delegations/${d.delegationId}/cancel`);
-    expect(r.body.parentArchived).toBe(true);
-    expect((await card('gest', p.id)).card.archivedAt).not.toBeNull();
+    expect(r.body.parentArchived).toBe(false);
+    expect((await card('gest', p.id)).card).toMatchObject({ archivedAt: null, listId: p.listId });
+    expect((await ctx.pool.query('SELECT archived_at FROM cards WHERE id = $1', [d.cardId])).rows[0].archived_at).not.toBeNull();
     expect((await call('gest', 'POST', `/api/delegations/${d.delegationId}/undo-cancel`)).status).toBe(200);
     expect((await card('gest', p.id)).card).toMatchObject({ archivedAt: null });
     expect((await card('func', d.cardId)).card.delegation.status).toBe('IN_PROGRESS');
+  });
+
+  it('Desfazer: recusa se a origem foi concluída; se ficou privada, volta a ser visível (item 131)', async () => {
+    const p = await newTask(ctx, 'gest', 'Cancelar e concluir');
+    const d = await delegateTask(ctx, 'gest', p.id, 'func');
+    await call('gest', 'POST', `/api/delegations/${d.delegationId}/cancel`);
+    expect((await call('gest', 'POST', `/api/cards/${p.id}/complete`)).status).toBe(200);
+    expect((await call('gest', 'POST', `/api/delegations/${d.delegationId}/undo-cancel`)).status).toBe(409);
+
+    const q = await newTask(ctx, 'gest', 'Cancelar e tornar privada');
+    const e = await delegateTask(ctx, 'gest', q.id, 'func');
+    await call('gest', 'POST', `/api/delegations/${e.delegationId}/cancel`);
+    expect((await call('gest', 'PATCH', `/api/cards/${q.id}`, { isPrivate: true })).status).toBe(200);
+    expect((await call('gest', 'POST', `/api/delegations/${e.delegationId}/undo-cancel`)).status).toBe(200);
+    expect((await card('gest', q.id)).card.isPrivate).toBe(false);
   });
 });
 

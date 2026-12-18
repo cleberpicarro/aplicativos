@@ -106,10 +106,10 @@ export const TIPS = {
   reopen: 'Não aceita a conclusão: a tarefa volta para a pessoa, com o seu comentário.',
   redelegate: 'Envia a tarefa devolvida para a mesma ou outra pessoa da sua equipe. O código é mantido.',
   cancel: 'Encerra a delegação. A tarefa sai do quadro da pessoa e ela é avisada.',
-  cancelDeclined: 'Encerra a delegação e arquiva a sua tarefa. Ela vai para Arquivadas, de onde dá para desarquivar.',
+  cancelDeclined: 'Encerra a delegação. A sua tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.',
   resume: 'Você mesmo fica com a tarefa: ela volta para a sua caixa de entrada, com a justificativa da devolução como comentário.',
   resumeOpen: 'Você mesmo fica com a tarefa: a delegação é encerrada, a pessoa é avisada e a tarefa sai do quadro dela. A sua tarefa continua onde está.',
-  cancelOpen: 'Desiste da tarefa: a delegação é encerrada, a pessoa é avisada e a sua tarefa vai para Arquivadas (dá para desfazer logo em seguida).',
+  cancelOpen: 'Encerra a delegação: a pessoa é avisada e a tarefa sai do quadro dela. A sua tarefa continua no seu quadro, sem delegação (dá para desfazer logo em seguida).',
   nudge: 'Cobra a pessoa: ela recebe na hora um aviso na tela e um e-mail, com um recado seu se quiser. Fica registrado no histórico da tarefa.',
 };
 

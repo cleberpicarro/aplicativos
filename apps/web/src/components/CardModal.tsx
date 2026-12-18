@@ -312,17 +312,17 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
       {sub === 'cancel' && (
         <ConfirmDialog title="Cancelar delegação" danger confirm="Cancelar delegação"
           text={d!.status === 'DECLINED'
-            ? `Cancelar “${card.title}”? A delegação é encerrada e a sua tarefa vai para Arquivadas.`
-            : `Desistir de “${card.title}”? ${firstName(card.ownerName)} é avisado(a), a tarefa sai do quadro dessa pessoa e a sua vai para Arquivadas. Para ficar com ela, use Retomar.`}
+            ? `Cancelar “${card.title}”? A delegação é encerrada e a sua tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.`
+            : `Cancelar a delegação de “${card.title}”? ${firstName(card.ownerName)} é avisado(a) e a tarefa sai do quadro dessa pessoa. A sua tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.`}
           onConfirm={() => cancelDelegation(d!.id, card.ownerName, d!.status === 'DECLINED')}
           onClose={() => setSub(null)} />
       )}
       {sub === 'cancelChild' && card.child && (
         <ConfirmDialog title="Cancelar delegação" danger confirm="Cancelar delegação"
           text={card.child.status === 'DECLINED'
-            ? `Cancelar a delegação de “${card.title}”, que ${firstName(card.child.ownerName)} devolveu? Esta tarefa vai para Arquivadas.`
-            : `Desistir de “${card.title}”? ${firstName(card.child.ownerName)} é avisado(a), a tarefa sai do quadro dessa pessoa e esta vai para Arquivadas. Para ficar com ela, use Retomar.`}
-          onConfirm={async () => { await cancelDelegation(card.child!.delegationId, card.child!.ownerName, card.child!.status === 'DECLINED'); onClose(); return true; }}
+            ? `Cancelar a delegação de “${card.title}”, que ${firstName(card.child.ownerName)} devolveu? Esta tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.`
+            : `Cancelar a delegação de “${card.title}”? ${firstName(card.child.ownerName)} é avisado(a) e a tarefa sai do quadro dessa pessoa. Esta tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.`}
+          onConfirm={() => cancelDelegation(card.child!.delegationId, card.child!.ownerName, card.child!.status === 'DECLINED')}
           onClose={() => setSub(null)} />
       )}
       {sub === 'nudge' && d && (

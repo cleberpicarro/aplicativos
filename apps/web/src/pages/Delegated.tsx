@@ -224,8 +224,8 @@ export function DelegatedPage() {
       {pending?.kind === 'cancel' && (
         <ConfirmDialog title="Cancelar delegação" danger confirm="Cancelar delegação"
           text={pending.card.delegation!.status === 'DECLINED'
-            ? `Cancelar “${pending.card.title}”? A delegação é encerrada e a sua tarefa vai para Arquivadas.`
-            : `Desistir de “${pending.card.title}”? ${firstName(pending.card.ownerName)} é avisado(a), a tarefa sai do quadro dessa pessoa e a sua vai para Arquivadas. Para ficar com ela, use Retomar.`}
+            ? `Cancelar “${pending.card.title}”? A delegação é encerrada e a sua tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.`
+            : `Cancelar a delegação de “${pending.card.title}”? ${firstName(pending.card.ownerName)} é avisado(a) e a tarefa sai do quadro dessa pessoa. A sua tarefa continua no seu quadro, sem delegação, para você decidir o que fazer com ela.`}
           onConfirm={() => cancelDelegation(pending.card.delegation!.id, pending.card.ownerName, pending.card.delegation!.status === 'DECLINED')} onClose={() => setPending(null)} />
       )}
     </div>

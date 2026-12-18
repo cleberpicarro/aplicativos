@@ -143,7 +143,7 @@ test.describe('delegação de ponta a ponta', () => {
     await aviso(page, 'Delegação cancelada.');
   });
 
-  test('tarefa devolvida: Retomar traz para a caixa de entrada e Cancelar manda para Arquivadas (item 75)', async ({ page, browser }) => {
+  test('tarefa devolvida: Retomar traz para a caixa de entrada e Cancelar deixa no quadro (itens 75 e 131)', async ({ page, browser }) => {
     const retomar = unico('Orçamento retomado');
     const cancelar = unico('Orçamento encerrado');
     await entrar(page, 'marina');
@@ -182,9 +182,9 @@ test.describe('delegação de ponta a ponta', () => {
     const linhaC = precisa.locator('.row', { hasText: cancelar });
     await linhaC.getByRole('button', { name: 'Cancelar', exact: true }).click();
     const cd = dialogo(page, 'Cancelar delegação');
-    await expect(cd).toContainText('vai para Arquivadas');
+    await expect(cd).toContainText('continua no seu quadro');
     await cd.getByRole('button', { name: 'Cancelar delegação' }).click();
-    await aviso(page, 'Delegação cancelada. A sua tarefa foi para Arquivadas.');
+    await aviso(page, 'Delegação cancelada. A sua tarefa continua no seu quadro.');
     await expect(linhaC).toHaveCount(0);
 
     // A retomada está na caixa de entrada, com a justificativa como comentário.
@@ -195,9 +195,10 @@ test.describe('delegação de ponta a ponta', () => {
     await expect(page.getByRole('dialog', { name: /^Tarefa #\d+$/ })).toContainText('Devolvida por João Alves: “Não é da minha área”');
     await page.getByRole('dialog', { name: /^Tarefa #\d+$/ }).getByRole('button', { name: 'Fechar' }).click();
 
-    // A cancelada está em Arquivadas, marcada como Cancelada.
-    await irPara(page, 'Arquivadas');
-    await expect(page.locator('table.arch tr', { hasText: cancelar }).locator('.tag', { hasText: 'Cancelada' })).toBeVisible();
+    // Item 131: a cancelada continua no quadro de quem delegou, sem a etiqueta de devolvida.
+    await irPara(page, 'Tarefas');
+    await expect(page.locator('article.kc', { hasText: cancelar })).toBeVisible();
+    await expect(page.locator('article.kc', { hasText: cancelar }).locator('.dtag')).toHaveCount(0);
   });
 
   test('avisos: quem recebe uma delegação vê o aviso e abre a tarefa por ele', async ({ page, browser }) => {
@@ -297,10 +298,12 @@ test.describe('delegação de ponta a ponta', () => {
     const box = dlg.locator('.box', { hasText: 'Delegada para' });
     await box.getByRole('button', { name: 'Cancelar delegação' }).click();
     await dialogo(page, 'Cancelar delegação').getByRole('button', { name: 'Cancelar delegação' }).click();
-    // Item 93: cancelar é desistir; a tarefa de origem vai junto para Arquivadas (e a janela fecha).
-    await aviso(page, 'Delegação cancelada. Lucas foi avisado(a). A sua tarefa foi para Arquivadas.');
-    await expect(dlg).toHaveCount(0);
-    await expect(page.locator('article.kc', { hasText: titulo })).toHaveCount(0);
+    // Item 131: a tarefa de origem continua no quadro, aberta, sem delegação.
+    await aviso(page, 'Delegação cancelada. Lucas foi avisado(a). A sua tarefa continua no seu quadro.');
+    await expect(dlg.locator('.box', { hasText: 'Delegada para' })).toHaveCount(0);
+    await dlg.getByRole('button', { name: 'Fechar' }).click();
+    await expect(page.locator('article.kc', { hasText: titulo }).locator('.dtag.to')).toHaveCount(0);
+    await expect(page.locator('article.kc', { hasText: titulo })).toBeVisible();
     await page.locator('.toast').getByRole('button', { name: 'Desfazer' }).click();
     await aviso(page, 'Cancelamento desfeito: a tarefa voltou para Lucas.');
     const de_novo = await abrirTarefa(page, origem);

@@ -89,12 +89,12 @@ test.describe('cobrar a tarefa delegada', () => {
 
     await equipe.locator('.row', { hasText: desistir }).getByRole('button', { name: 'Cancelar', exact: true }).click();
     const cd = dialogo(page, 'Cancelar delegação');
-    await expect(cd).toContainText('Para ficar com ela, use Retomar.');
+    await expect(cd).toContainText('continua no seu quadro');
     await cd.getByRole('button', { name: 'Cancelar delegação' }).click();
-    await aviso(page, 'Delegação cancelada. Lucas foi avisado(a). A sua tarefa foi para Arquivadas.');
+    await aviso(page, 'Delegação cancelada. Lucas foi avisado(a). A sua tarefa continua no seu quadro.');
 
     await irPara(page, 'Tarefas');
     await expect(page.locator('article.kc', { hasText: retomar })).toBeVisible();
-    await expect(page.locator('article.kc', { hasText: desistir })).toHaveCount(0);
+    await expect(page.locator('article.kc', { hasText: desistir })).toBeVisible();
   });
 });

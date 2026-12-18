@@ -264,15 +264,12 @@ export async function cancel(db: Db, actor: Actor, delegationId: string) {
   await logEvent(db, card.id, actor.id, 'canceled');
   await settleNotices(db, actor.id, card.id);
   await cascadeCancel(db, actor, card.id);
-  // Item 75: cancelar uma devolvida arquiva também a tarefa de origem, que sai do quadro de quem delegou.
-  // Item 93: vale também para a delegação em aberto: Cancelar é desistir da tarefa (para ficar com ela, existe Retomar).
-  const parent = d.parent_card_id ? await parentCard(db, d.parent_card_id) : null;
-  const archiveParent = !!parent && !parent.archived_at && !parent.received;
-  if (archiveParent) await db.query('UPDATE cards SET archived_at = now(), updated_at = now() WHERE id = $1', [parent.id]);
-  if (parent) await logEvent(db, parent.id, actor.id, 'child_canceled', undefined, { childNum: card.num, ...(archiveParent ? { archived: true } : {}) });
+  // Item 131: a tarefa de origem continua no quadro de quem delegou, onde estava, para ele decidir o que fazer com ela
+  // (antes, itens 75 e 93, ela ia para Arquivadas). Só o cartão de quem recebeu é arquivado.
+  if (d.parent_card_id) await logEvent(db, d.parent_card_id, actor.id, 'child_canceled', undefined, { childNum: card.num });
   // A devolvida já saiu da pessoa: o cancelamento não muda nada para ela, mas o aviso fica (como antes).
   await notify(db, card.owner_id, 'canceled', `${first(actor.name)} cancelou a delegação: você não precisa mais fazer esta tarefa`, cardRef(card));
-  return { parentArchived: archiveParent };
+  return { parentArchived: false };
 }
 
 /**
@@ -358,11 +355,21 @@ export async function undoCancel(db: Db, actor: Actor, delegationId: string) {
     // (Compara no banco: o horário em JavaScript perde os microssegundos.)
     const parent = await one(
       db,
-      'SELECT c.archived_at, c.archived_at = d.canceled_at AS by_cancel FROM cards c, delegations d WHERE c.id = $1 AND d.id = $2 FOR UPDATE OF c',
+      `SELECT c.archived_at, c.archived_at = d.canceled_at AS by_cancel, c.completed_at, c.owner_id, c.is_private
+         FROM cards c, delegations d WHERE c.id = $1 AND d.id = $2 FOR UPDATE OF c`,
       [d.parent_card_id, d.id],
     );
     if (parent?.archived_at && !parent.by_cancel) {
       throw conflict('A tarefa de origem foi arquivada: não dá para desfazer o cancelamento.');
+    }
+    // Item 131: a tarefa de origem fica aberta com quem delegou depois do cancelamento; se ela mudou de dono ou foi
+    // concluída nesse meio-tempo, a delegação não volta.
+    if (parent && parent.owner_id !== actor.id) throw conflict('A tarefa de origem foi transferida: não dá para desfazer o cancelamento.');
+    if (parent?.completed_at) throw conflict('A tarefa de origem foi concluída: não dá para desfazer o cancelamento.');
+    // RN-08 e item 43: tarefa delegada não pode ser privada; se ficou privada depois do cancelamento, volta a ser visível.
+    if (parent?.is_private) {
+      await db.query('UPDATE cards SET is_private = false, updated_at = now() WHERE id = $1', [d.parent_card_id]);
+      await logEvent(db, d.parent_card_id, actor.id, 'privacy_changed', { isPrivate: true }, { isPrivate: false, reason: 'delegated' });
     }
     const again = await one(db, `SELECT 1 FROM delegations WHERE parent_card_id = $1 AND id <> $2 AND status <> 'CANCELED'`, [d.parent_card_id, d.id]);
     if (again) throw conflict('A tarefa já foi delegada de novo: não dá para desfazer o cancelamento.');

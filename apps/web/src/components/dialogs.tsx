@@ -101,10 +101,10 @@ export function useCancelDelegation() {
   const qc = useQueryClient();
   const toast = useToast();
   return async (delegationId: string, ownerName: string, declined = false) => {
-    const r = await post<{ parentArchived?: boolean }>(`/delegations/${delegationId}/cancel`);
-    // Itens 75 e 93: cancelar leva junto a tarefa de origem para Arquivadas (menos quando ela mesma veio de cima).
-    const archived = r?.parentArchived ? ' A sua tarefa foi para Arquivadas.' : '';
-    toast(declined ? `Delegação cancelada.${archived}` : `Delegação cancelada. ${firstName(ownerName)} foi avisado(a).${archived}`, 'ok', {
+    await post(`/delegations/${delegationId}/cancel`);
+    // Item 131: a tarefa de origem continua no quadro de quem delegou (antes, itens 75 e 93, ia para Arquivadas).
+    const stays = ' A sua tarefa continua no seu quadro.';
+    toast(declined ? `Delegação cancelada.${stays}` : `Delegação cancelada. ${firstName(ownerName)} foi avisado(a).${stays}`, 'ok', {
       label: 'Desfazer',
       onClick: () => post(`/delegations/${delegationId}/undo-cancel`).then(
         async () => { await qc.invalidateQueries(); toast(declined ? 'Cancelamento desfeito: a tarefa voltou para o seu quadro.' : `Cancelamento desfeito: a tarefa voltou para ${firstName(ownerName)}.`); },
