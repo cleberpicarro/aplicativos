@@ -14,10 +14,10 @@
     "admin:create": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.1.2",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^10.1.11",
-    "fastify": "^5.12.5",
-    "nodemailer": "^10.6.0",
+    "fastify": "^5.12.10",
+    "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
@@ -27,7 +27,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/web-push": "^3.6.4",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   }
