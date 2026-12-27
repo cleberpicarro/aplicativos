@@ -25,7 +25,7 @@ const usd = (n: number) => `US$ ${n.toLocaleString('pt-BR', { minimumFractionDig
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const pairId = (p: SimPair) => `${p.a.id}|${p.b.id}`;
 /** O número da tarefa se repete entre quadros: no “Fica” vai junto o começo do título. */
-const label = (c: SimCard) => `${cardNo(c.num)} “${c.title.length > 40 ? `${c.title.slice(0, 40)}…` : c.title}”`;
+const label = (c: SimCard) => `${cardNo(c.num)} “${c.title.length > 32 ? `${c.title.slice(0, 32)}…` : c.title}”`;
 
 export function SimilarBlock() {
   const qc = useQueryClient();
@@ -90,12 +90,15 @@ export function SimilarBlock() {
                 </div>
                 {p.why && <p className="hint" style={{ margin: 0 }}><b>Por que parecem iguais:</b> {p.why}</p>}
                 <div className="sim-actions">
-                  <span className="hint" style={{ margin: 0 }}>Fica:</span>
-                  <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'a'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'a' })} /> {label(p.a)}</label>
-                  <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'b'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'b' })} /> {label(p.b)}</label>
-                  <span className="sim-gap" />
-                  <button className="b" onClick={() => ignore(p)}>Ignorar</button>
-                  <button className="b pri" onClick={() => setMerging(k === 'a' ? { keep: p.a, gone: p.b } : { keep: p.b, gone: p.a })}>Mesclar…</button>
+                  <div className="sim-keep" role="radiogroup" aria-label="Qual tarefa fica">
+                    <span className="hint" style={{ margin: 0 }}>Fica:</span>
+                    <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'a'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'a' })} /> {label(p.a)}</label>
+                    <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'b'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'b' })} /> {label(p.b)}</label>
+                  </div>
+                  <div className="sim-btns">
+                    <button className="b" onClick={() => ignore(p)}>Ignorar</button>
+                    <button className="b pri" onClick={() => setMerging(k === 'a' ? { keep: p.a, gone: p.b } : { keep: p.b, gone: p.a })}>Mesclar…</button>
+                  </div>
                 </div>
               </li>
             );
