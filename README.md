@@ -112,6 +112,16 @@ Cada pessoa pode ligar em **Meus dados › Avisos neste aparelho** para receber 
 
 A chave privada **nunca** vai para o repositório (ele é público). Se trocar as chaves, cada pessoa precisa ligar os avisos de novo.
 
+### Tarefas parecidas (item 132, teste)
+
+Bloco em **Configurações** que procura, nas tarefas abertas da própria pessoa, pares que parecem a mesma tarefa: o servidor compara os textos (sem custo) e o **Claude Haiku 5.5** confirma só os pares mais parecidos. Nada muda sozinho: a pessoa escolhe Mesclar ou Ignorar. Só aparece para administrador que estiver na lista. Para ligar, no serviço **synctasks** → **Environment**:
+
+1. `TAREFAS_PARECIDAS_EMAILS`: os e-mails de login de quem pode usar, separados por vírgula.
+2. `ANTHROPIC_API_KEY`: uma chave criada em platform.claude.com (**API Keys** → **Create Key**), numa conta com crédito.
+3. Opcional: `TAREFAS_PARECIDAS_TETO_USD`, teto de gasto por mês somando todas as buscas (padrão 1 dólar).
+
+Os títulos e as descrições das tarefas abertas da pessoa vão para a Anthropic na busca. A chave **nunca** vai para o repositório.
+
 ### Avisos de problemas e faxina
 
 Se um e-mail não sair (depois de 5 tentativas), ficar parado na fila ou houver um erro inesperado no servidor, cada administrador recebe **um e-mail por dia**, a partir das 8h, com o resumo; a tela **Configurações** mostra os últimos 7 dias e tem **Tentar de novo** para os e-mails. Uma vez por dia o app apaga logins vencidos, e-mails enviados há mais de 90 dias, avisos lidos há mais de 180 dias e erros com mais de 90 dias. Tarefas, comentários e o log nunca são apagados. As tarefas automáticas usam uma trava no banco (`pg_try_advisory_xact_lock`), então dois servidores ligados ao mesmo tempo não mandam e-mail em dobro.

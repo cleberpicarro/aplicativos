@@ -4,6 +4,7 @@ import { get, patch, post } from '../lib/api';
 import { ErrorText, useMe } from '../components/ui';
 import { LATE_TONES, TODAY_TONES, cardNo, plural, toneOf } from '../lib/format';
 import { ConfirmDialog, useAction } from '../components/dialogs';
+import { SimilarBlock } from './SimilarBlock';
 
 /**
  * Item 96: configurações que valem para todos, com item próprio no menu (antes era um botão em Pessoas, item 94).
@@ -17,6 +18,7 @@ export function SettingsPage() {
   return (
     <div className="page settings-page">
       <p className="hint" style={{ marginTop: 0 }}>Valem para todas as pessoas, em qualquer computador e no celular.</p>
+      {me.similar && <SimilarBlock />}
       <HighlightSettings />
       <AckedOpenBlock />
       <HealthBlock />

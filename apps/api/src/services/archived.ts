@@ -54,6 +54,8 @@ export async function listArchived(db: Db, actor: Actor, q: string, offset: numb
               WHERE de.card_id = c.id AND de.type IN ('archived', 'discarded') ORDER BY de.id DESC LIMIT 1) = 'discarded')) AS discarded,
             (d.id IS NULL AND EXISTS (SELECT 1 FROM delegations cd WHERE cd.parent_card_id = c.id AND cd.status = 'CANCELED'
               AND cd.cancel_prev_status = 'DECLINED' AND cd.canceled_at = c.archived_at)) AS canceled,
+            (SELECT (me.after->>'mergedInto')::int FROM card_events me
+              WHERE me.card_id = c.id AND me.type IN ('archived', 'discarded') ORDER BY me.id DESC LIMIT 1) AS merged_into,
             b.name AS board_name, (b.archived_at IS NOT NULL) AS board_archived, l.name AS list_name, o.name AS delegated_to
        FROM cards c
        LEFT JOIN delegations d ON d.card_id = c.id
@@ -84,6 +86,8 @@ export async function listArchived(db: Db, actor: Actor, q: string, offset: numb
       listName: r.list_name ?? null,
       /** Item 50: descartada sem concluir; ao desarquivar, volta para a caixa de entrada ou, se veio do quadro (item 82, boardName), para a fase. */
       discarded: !!r.discarded,
+      /** Item 132: descartada ao ser mesclada em outra tarefa (número da que ficou). */
+      mergedInto: r.discarded && r.merged_into ? (r.merged_into as number) : null,
       /** Item 75: arquivada ao cancelar a delegação devolvida (não foi concluída). */
       canceled: !!r.canceled,
       delegatedTo: r.kind === 'delegated' ? (r.delegated_to as string) : null,

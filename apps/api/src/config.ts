@@ -41,6 +41,13 @@ export const config = {
     privateKey: process.env.VAPID_PRIVATE_KEY || null,
     subject: process.env.VAPID_SUBJECT || null,
   },
+  // Item 132: tarefas parecidas (teste). Só quem é administrador e está na lista de e-mails vê o bloco em Configurações.
+  // Sem ANTHROPIC_API_KEY, o bloco aparece mas avisa que falta a chave. Teto de gasto por mês (somando todas as buscas), em dólares.
+  similar: {
+    emails: (process.env.TAREFAS_PARECIDAS_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    apiKey: process.env.ANTHROPIC_API_KEY || null,
+    monthlyCapUsd: Number(process.env.TAREFAS_PARECIDAS_TETO_USD ?? 1) || 1,
+  },
   // Front-end compilado (servido pela API em produção)
   webDist: process.env.WEB_DIST ?? path.resolve(API_ROOT, '../web/dist'),
 };

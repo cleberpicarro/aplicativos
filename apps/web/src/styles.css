@@ -1196,3 +1196,13 @@ table.t.phase tr:focus-visible { outline: 2px solid var(--accent); outline-offse
 .due-hour { display: flex; gap: 4px; align-items: center; }
 .due-hour .input[type='time'] { width: 8rem; }
 .due-hour .hint { font-size: 0.78rem; color: var(--muted); }
+
+/* Item 132: tarefas parecidas (Configurações, teste) */
+.sim-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sim-pair { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
+.sim-cards { display: flex; gap: 10px; flex-wrap: wrap; }
+.sim-card { flex: 1 1 260px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); overflow-wrap: anywhere; }
+.sim-card .cell-link { display: inline; font-weight: 500; text-align: left; white-space: normal; }
+.sim-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sim-gap { flex: 1; }
+.sim-explain { margin: 0; padding-left: 18px; line-height: 1.5; }

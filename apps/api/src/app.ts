@@ -30,6 +30,7 @@ import * as oauth from './services/oauth.js';
 import { handleRpc } from './services/mcp.js';
 import { isoDate } from './lib/dates.js';
 import { usage } from './services/usage.js';
+import * as similar from './services/similar.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -698,6 +699,30 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
   app.post('/api/admin/health/retry-mail', async (req) => {
     const a = needAdmin(req);
     return inTx(req, (db) => health.retryFailedMail(db, a));
+  });
+  // Item 132: tarefas parecidas (teste). Só administrador que está em TAREFAS_PARECIDAS_EMAILS; os demais recebem 403.
+  app.get('/api/admin/similar', async (req) => {
+    const a = needAdmin(req);
+    return similar.state(pool, a);
+  });
+  app.post('/api/admin/similar/run', async (req) => {
+    const a = needAdmin(req);
+    return similar.run(pool, a);
+  });
+  app.post('/api/admin/similar/merge', async (req) => {
+    const a = needAdmin(req);
+    const { keepId, mergeId } = z.object({ keepId: uuid, mergeId: uuid }).parse(req.body);
+    return inTx(req, (db) => similar.merge(db, a, keepId, mergeId));
+  });
+  app.post('/api/admin/similar/undo-merge', async (req) => {
+    const a = needAdmin(req);
+    const { mergeId } = z.object({ mergeId: uuid }).parse(req.body);
+    return inTx(req, (db) => similar.undoMerge(db, a, mergeId));
+  });
+  app.post('/api/admin/similar/ignore', async (req) => {
+    const a = needAdmin(req);
+    const { a: x, b: y } = z.object({ a: uuid, b: uuid }).parse(req.body);
+    return inTx(req, (db) => similar.ignore(db, a, x, y));
   });
   // Item 129: faxina única das tarefas de origem que ficaram abertas depois do ciente (lista e confirmar).
   app.get('/api/admin/acked-open', async (req) => {

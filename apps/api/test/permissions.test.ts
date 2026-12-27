@@ -288,6 +288,12 @@ describe('permissões em massa (frente 2)', () => {
       { method: 'POST', url: '/api/admin/health/retry-mail', route: 'POST /api/admin/health/retry-mail' },
       { method: 'GET', url: '/api/admin/acked-open', route: 'GET /api/admin/acked-open' },
       { method: 'POST', url: '/api/admin/acked-open/close', body: { ids: [] }, route: 'POST /api/admin/acked-open/close' },
+      // item 132: tarefas parecidas (também recusa administrador fora da lista: similar.test.ts)
+      { method: 'GET', url: '/api/admin/similar', route: 'GET /api/admin/similar' },
+      { method: 'POST', url: '/api/admin/similar/run', route: 'POST /api/admin/similar/run' },
+      { method: 'POST', url: '/api/admin/similar/merge', body: { keepId: s.own, mergeId: s.done }, route: 'POST /api/admin/similar/merge' },
+      { method: 'POST', url: '/api/admin/similar/undo-merge', body: { mergeId: s.own }, route: 'POST /api/admin/similar/undo-merge' },
+      { method: 'POST', url: '/api/admin/similar/ignore', body: { a: s.own, b: s.done }, route: 'POST /api/admin/similar/ignore' },
     ];
     for (const who of ['ceo', 'dir', 'gest', 'func']) {
       for (const r of routes) expect((await call(who, r.method, r.url, r.body)).status, `${who} ${r.method} ${r.url}`).toBe(403);
@@ -347,7 +353,7 @@ describe('permissões em massa (frente 2)', () => {
       'POST /api/delegations/:id/ack', 'POST /api/delegations/:id/reopen', 'POST /api/delegations/:id/cancel', 'POST /api/delegations/:id/redelegate',
       'POST /api/delegations/:id/no-pass', 'POST /api/delegations/:id/undo-cancel', 'POST /api/delegations/:id/resume', 'POST /api/delegations/:id/nudge', 'GET /api/boards/:id/match', 'POST /api/boards/:id/archive', 'POST /api/boards/:id/unarchive',
       'GET /api/admin/users/:id/deactivation', 'POST /api/admin/users/:id/deactivate', 'GET /api/admin/users/:id/export', 'POST /api/admin/users/:id/anonymize',
-      'GET /api/admin/users', 'POST /api/admin/users', 'GET /api/admin/settings', 'PATCH /api/admin/settings', 'GET /api/admin/health', 'GET /api/admin/substitutions', 'GET /api/admin/usage', 'POST /api/admin/health/retry-mail', 'GET /api/admin/acked-open', 'POST /api/admin/acked-open/close', 'PATCH /api/admin/users/:id', 'POST /api/admin/users/:id/transfer-management',
+      'GET /api/admin/users', 'POST /api/admin/users', 'GET /api/admin/settings', 'PATCH /api/admin/settings', 'GET /api/admin/health', 'GET /api/admin/substitutions', 'GET /api/admin/usage', 'POST /api/admin/health/retry-mail', 'GET /api/admin/acked-open', 'POST /api/admin/acked-open/close', 'GET /api/admin/similar', 'POST /api/admin/similar/run', 'POST /api/admin/similar/merge', 'POST /api/admin/similar/undo-merge', 'POST /api/admin/similar/ignore', 'PATCH /api/admin/users/:id', 'POST /api/admin/users/:id/transfer-management',
       'POST /api/admin/users/:id/active', 'POST /api/admin/users/:id/invite', 'PATCH /api/filters/:id', 'DELETE /api/filters/:id',
       'POST /api/cards/:id/accept-delegate', 'POST /api/inbox/discard', 'POST /api/inbox/restore',
       'POST /api/cards/:id/followers', 'POST /api/cards/:id/followers/remove',
