@@ -209,14 +209,17 @@ async function monthCost(db: Db): Promise<number> {
   return Number(r?.usd ?? 0);
 }
 
-const running = new Set<string>();
+/** Uma busca por vez em todo o sistema (trava no banco), para o teto do mês valer mesmo com duas buscas juntas. */
+const RUN_LOCK = 132132;
 
 export async function run(pool: Pool, actor: Actor) {
   need(actor);
   if (!config.similar.apiKey) throw conflict('Falta ligar a chave da Anthropic (ANTHROPIC_API_KEY) no Render.');
-  if (running.has(actor.id)) throw conflict('A busca já está rodando. Aguarde.');
-  running.add(actor.id);
+  const lock = await pool.connect();
+  let locked = false;
   try {
+    locked = !!(await lock.query('SELECT pg_try_advisory_lock($1) AS ok', [RUN_LOCK])).rows[0]?.ok;
+    if (!locked) throw conflict('Já tem uma busca rodando. Aguarde um pouco e tente de novo.');
     const cap = config.similar.monthlyCapUsd;
     let spent = await monthCost(pool);
     if (spent >= cap) throw conflict(`O teto de US$ ${cap.toFixed(2)} deste mês já foi usado. A busca volta no mês que vem.`);
@@ -257,7 +260,8 @@ export async function run(pool: Pool, actor: Actor) {
     );
     return state(pool, actor);
   } finally {
-    running.delete(actor.id);
+    if (locked) await lock.query('SELECT pg_advisory_unlock($1)', [RUN_LOCK]).catch(() => undefined);
+    lock.release();
   }
 }
 
@@ -334,7 +338,9 @@ export async function merge(db: Db, actor: Actor, keepId: string, mergeId: strin
   const keep = rows[keepId], gone = rows[mergeId];
 
   // A descrição da que sai vira um comentário na que fica (com o prazo, se era diferente).
-  const parts = [`Mesclada com a #${gone.num} “${gone.title}”, que foi para Arquivadas.`];
+  const gl = gone.list_id ? await one(db, 'SELECT l.name AS list, b.name AS board FROM lists l JOIN boards b ON b.id = l.board_id WHERE l.id = $1', [gone.list_id]) : null;
+  const goneWhere = gl ? `${gl.board} › ${gl.list}` : 'Caixa de entrada';
+  const parts = [`Mesclada com a #${gone.num} “${gone.title}” (${goneWhere}), que foi para Arquivadas.`];
   if (gone.due_date && String(gone.due_date) !== String(keep.due_date ?? '')) parts.push(`Prazo da #${gone.num}: ${String(gone.due_date).split('-').reverse().join('/')}.`);
   if ((gone.description ?? '').trim()) parts.push(`Descrição da #${gone.num}:\n${gone.description.trim()}`);
   const comment = await one(db, 'INSERT INTO comments (card_id, author_id, body) VALUES ($1, $2, $3) RETURNING id', [keepId, actor.id, parts.join('\n\n')]);

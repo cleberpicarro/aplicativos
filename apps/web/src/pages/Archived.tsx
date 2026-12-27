@@ -20,6 +20,7 @@ export interface ArchivedItem {
   discarded: boolean;
   /** Item 132: mesclada em outra tarefa (número da que ficou). */
   mergedInto: number | null;
+  mergedIntoTitle: string | null;
   /** Item 75: arquivada ao cancelar a delegação devolvida. */
   canceled: boolean;
   boardName: string | null;
@@ -130,7 +131,7 @@ export function ArchivedPage() {
                     <span className="ttl">
                     <button className="cell-link" onClick={() => go(`/tarefa/${it.id}`)} title={it.title}>{it.title}</button>
                     {it.kind === 'delegated' && <span className="tag del" title="Você delegou e deu o ciente">Delegada para {it.delegatedTo}</span>}
-                    {it.discarded && it.mergedInto && <span className="tag disc" title="Mesclada em outra tarefa parecida, sem concluir">Mesclada em #{it.mergedInto}</span>}
+                    {it.discarded && it.mergedInto && <span className="tag disc" title={`Mesclada, sem concluir, na tarefa #${it.mergedInto} “${it.mergedIntoTitle ?? ''}”`}>Mesclada em #{it.mergedInto}</span>}
                     {it.discarded && !it.mergedInto && <span className="tag disc" title={it.boardName ? 'Descartada do quadro, sem concluir' : 'Descartada da caixa de entrada, sem concluir'}>Descartada</span>}
                     {it.canceled && <span className="tag disc" title="Arquivada ao cancelar a delegação que foi devolvida">Cancelada</span>}
                     </span>

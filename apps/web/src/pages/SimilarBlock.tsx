@@ -24,6 +24,8 @@ interface SimState {
 const usd = (n: number) => `US$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 })}`;
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const pairId = (p: SimPair) => `${p.a.id}|${p.b.id}`;
+/** O número da tarefa se repete entre quadros: no “Fica” vai junto o começo do título. */
+const label = (c: SimCard) => `${cardNo(c.num)} “${c.title.length > 40 ? `${c.title.slice(0, 40)}…` : c.title}”`;
 
 export function SimilarBlock() {
   const qc = useQueryClient();
@@ -89,8 +91,8 @@ export function SimilarBlock() {
                 {p.why && <p className="hint" style={{ margin: 0 }}><b>Por que parecem iguais:</b> {p.why}</p>}
                 <div className="sim-actions">
                   <span className="hint" style={{ margin: 0 }}>Fica:</span>
-                  <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'a'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'a' })} /> {cardNo(p.a.num)}</label>
-                  <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'b'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'b' })} /> {cardNo(p.b.num)}</label>
+                  <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'a'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'a' })} /> {label(p.a)}</label>
+                  <label className="check"><input type="radio" name={`fica-${pairId(p)}`} checked={k === 'b'} onChange={() => setKeep({ ...keep, [pairId(p)]: 'b' })} /> {label(p.b)}</label>
                   <span className="sim-gap" />
                   <button className="b" onClick={() => ignore(p)}>Ignorar</button>
                   <button className="b pri" onClick={() => setMerging(k === 'a' ? { keep: p.a, gone: p.b } : { keep: p.b, gone: p.a })}>Mesclar…</button>
@@ -144,12 +146,12 @@ function MergeDialog({ keep, gone, onClose, onDone }: { keep: SimCard; gone: Sim
   };
   return (
     <Dialog
-      title={`Mesclar ${cardNo(keep.num)} e ${cardNo(gone.num)}`}
+      title="Mesclar tarefas parecidas"
       onClose={onClose}
       footer={<><button type="button" className="b" onClick={onClose}>Cancelar</button><button type="button" className="b pri" disabled={busy} onClick={submit}>{busy ? 'Aguarde…' : 'Mesclar'}</button></>}
     >
-      <div className="box"><span className="code">{cardNo(keep.num)}</span> <b style={{ fontWeight: 500 }}>{keep.title}</b> <span className="tag on">fica</span></div>
-      <div className="box" style={{ marginTop: 6 }}><span className="code">{cardNo(gone.num)}</span> <b style={{ fontWeight: 500 }}>{gone.title}</b> <span className="tag disc">vai para Arquivadas</span></div>
+      <div className="box"><span className="code">{cardNo(keep.num)}</span> <b style={{ fontWeight: 500 }}>{keep.title}</b> <span className="tag on">fica</span><div className="hint" style={{ margin: 0 }}>{keep.where}</div></div>
+      <div className="box" style={{ marginTop: 6 }}><span className="code">{cardNo(gone.num)}</span> <b style={{ fontWeight: 500 }}>{gone.title}</b> <span className="tag disc">vai para Arquivadas</span><div className="hint" style={{ margin: 0 }}>{gone.where}</div></div>
       <p className="hint" style={{ marginBottom: 4 }}>O que acontece:</p>
       <ul className="hint sim-explain">
         <li>A <b>{cardNo(keep.num)}</b> continua onde está, com o mesmo número, título e prazo.</li>
