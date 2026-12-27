@@ -15,7 +15,7 @@ const GROUPS: [string, string[]][] = [
   ['Criar tarefas', ['created', 'captured', 'imported', 'repeat_next']],
   ['Editar (prazo, título, checklist…)', ['title_changed', 'description_changed', 'due_changed', 'priority_changed', 'privacy_changed', 'no_pass_changed', 'repeat_changed', 'checklist_added', 'checklist_edited', 'checklist_removed', 'follower_added', 'follower_removed']],
   ['Mover entre fases', ['moved']],
-  ['Concluir e dar ciente', ['completed', 'completion_undone', 'acked', 'reopened', 'archived', 'unarchived', 'discarded']],
+  ['Concluir e dar ciente', ['completed', 'completion_undone', 'acked', 'reopened', 'archived', 'unarchived', 'discarded', 'merged', 'merge_undone']],
   ['Delegar e transferir', ['delegated', 'redelegated', 'transferred', 'management_transferred']],
   ['Aceitar, devolver e cobrar', ['accepted', 'declined', 'nudged', 'resumed', 'canceled', 'cancel_undone']],
   ['Comentar', ['comment_added', 'comment_edited', 'comment_deleted', 'comment_done', 'comment_undone']],

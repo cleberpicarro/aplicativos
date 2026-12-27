@@ -111,6 +111,8 @@ export interface Me {
   prefs: { workspaceBg: string | null; emailDigest: boolean; emailDue: boolean; hideInactive: boolean };
   /** Item 94: cor do destaque das atrasadas e das de hoje (null = desligado), escolhida pelo Admin. */
   highlight: { late: string | null; today: string | null };
+  /** Item 132: bloco “Tarefas parecidas” em Configurações (teste, só quem está na lista). */
+  similar?: boolean;
   today: string;
   /** Item 72: quem a pessoa substitui (seletor do topo), em nome de quem está agindo agora e quem a substitui. */
   substitution: {

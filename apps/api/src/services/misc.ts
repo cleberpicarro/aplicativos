@@ -5,6 +5,7 @@ import * as subs from './substitution.js';
 import { highlight } from './admin.js';
 import { cardIdByCode, loadCard, parseCode, parseNum, selectCards } from './cards.js';
 import { badRequest } from '../lib/errors.js';
+import { canUse as canUseSimilar } from './similar.js';
 
 /** Item 24: cores de fundo da área de trabalho. Os tons de cada uma, nos dois temas, ficam no front-end (.ws-*). */
 export const WORKSPACE_COLORS = ['cinza-azulado', 'azul', 'verde-agua', 'verde', 'areia', 'lilas', 'rosa'] as const;
@@ -70,6 +71,8 @@ export async function me(db: Db, actor: Actor) {
     fresh: fresh.map((n) => ({ id: n.id as string, text: n.text as string, cardId: (n.card_id as string | null) ?? null, type: n.type as string })),
     prefs: { workspaceBg: counts.workspace_bg as string | null, emailDigest: counts.email_digest as boolean, emailDue: counts.email_due as boolean, hideInactive: counts.hide_inactive as boolean },
     highlight: await highlight(db),
+    /** Item 132: bloco “Tarefas parecidas” em Configurações (teste, só quem está na lista). */
+    similar: canUseSimilar(actor),
     today: counts.today,
   };
 }

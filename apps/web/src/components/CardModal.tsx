@@ -783,7 +783,10 @@ function describe(e: Ev): { text: string; change?: string } {
     case 'archived': return a?.auto ? { text: a.auto === 'ack' ? 'arquivou a tarefa junto com o ciente' : 'arquivou a tarefa na faxina das que ficaram abertas depois do ciente' } : { text: a.undo ? 'desfez a criação (tarefa arquivada)' : 'arquivou a tarefa' };
     case 'unarchived': return { text: a.inbox ? 'desarquivou a tarefa (de volta à caixa de entrada)' : 'desarquivou a tarefa' };
     case 'priority_changed': return { text: 'mudou a prioridade na fase', change: `${b.rank}º → ${a.rank}º` };
-    case 'discarded': return { text: a.board ? 'descartou a tarefa, sem concluir' : 'descartou a tarefa da caixa de entrada' };
+    case 'discarded': return a.mergedInto ? { text: `mesclou esta tarefa na #${a.mergedInto}`, change: `“${cut(a.mergedIntoTitle)}”` } : { text: a.board ? 'descartou a tarefa, sem concluir' : 'descartou a tarefa da caixa de entrada' };
+    // Item 132: tarefas parecidas.
+    case 'merged': return { text: `mesclou nesta tarefa a #${a.fromNum}`, change: `“${cut(a.fromTitle)}”${a.itemIds?.length ? ` · ${a.itemIds.length} item(ns) do checklist` : ''}` };
+    case 'merge_undone': return { text: `desfez a mescla da #${a.fromNum}`, change: `“${cut(a.fromTitle)}”` };
     case 'acked': return { text: 'deu ciente: tarefa arquivada' };
     case 'reopened': return { text: 'reabriu a tarefa', change: `“${a.reason}”` };
     case 'canceled': return { text: a?.cascade ? 'cancelou a tarefa de origem: esta delegação foi cancelada junto' : 'cancelou a delegação' };

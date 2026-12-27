@@ -127,7 +127,9 @@ export function describeEvent(e: { type: string; before: any; after: any }): str
     case 'archived': return t(a.auto === 'ack' ? 'arquivou a tarefa junto com o ciente' : a.auto ? 'arquivou a tarefa na faxina das que ficaram abertas depois do ciente' : a.undo ? 'desfez a criação (tarefa arquivada)' : 'arquivou a tarefa');
     case 'unarchived': return t('desarquivou a tarefa');
     case 'priority_changed': return t('mudou a prioridade na fase', `${b.rank}º → ${a.rank}º`);
-    case 'discarded': return t(a.board ? 'descartou a tarefa, sem concluir' : 'descartou a tarefa da caixa de entrada');
+    case 'discarded': return a.mergedInto ? t(`mesclou esta tarefa na #${a.mergedInto}`, `“${cut(a.mergedIntoTitle)}”`) : t(a.board ? 'descartou a tarefa, sem concluir' : 'descartou a tarefa da caixa de entrada');
+    case 'merged': return t(`mesclou nesta tarefa a #${a.fromNum}`, `“${cut(a.fromTitle)}”`);
+    case 'merge_undone': return t(`desfez a mescla da #${a.fromNum}`, `“${cut(a.fromTitle)}”`);
     case 'acked': return t('deu ciente: tarefa arquivada');
     case 'reopened': return t('reabriu a tarefa', `“${a.reason}”`);
     case 'canceled': return t('cancelou a delegação');
