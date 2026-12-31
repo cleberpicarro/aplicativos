@@ -171,9 +171,9 @@ export function BoardsPage({ top, wide = true }: { top?: HTMLElement | null; wid
             </span>
           )}
           {board.data && wide && <span className="board-tip"><TipIcon name="help" tip={BOARD_TIP} /></span>}
-          <button className="b ghost sm quiet" onClick={() => setDialog('newBoard')}><Icon name="plus" />Quadro</button>
+          <button className="b ghost sm quiet" data-guia="novo-quadro" onClick={() => setDialog('newBoard')}><Icon name="plus" />Quadro</button>
           {boards.data && (
-            <Menu label="Opções do quadro" items={[
+            <Menu label="Opções do quadro" guia="opcoes-do-quadro" items={[
               ...(board.data ? [
                 { label: 'Renomear quadro', onClick: () => setDialog('renameBoard') },
                 { label: 'Cor do quadro', onClick: () => setDialog('color') },
@@ -894,7 +894,7 @@ function AddCard({ listId, first }: { listId: string; first?: boolean }) {
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  if (!open) return <button className="add-card" onClick={() => setOpen(true)}><Icon name="plus" />Adicionar tarefa</button>;
+  if (!open) return <button className="add-card" data-guia="adicionar-tarefa" onClick={() => setOpen(true)}><Icon name="plus" />Adicionar tarefa</button>;
   return (
     <form ref={form} className="add-form" onSubmit={submit}>
       <textarea ref={field} className="input add-text" autoFocus rows={1} value={text} placeholder="Título da tarefa" aria-label="Título da nova tarefa"

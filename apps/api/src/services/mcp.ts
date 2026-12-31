@@ -158,7 +158,7 @@ function needHierarchy(actor: Actor) {
   if (actor.level === null) throw new HttpError(403, 'Administradores fora da hierarquia não têm quadros nem tarefas.');
 }
 
-async function listBoardsTool(pool: Pool, actor: Actor) {
+export async function listBoardsTool(pool: Pool, actor: Actor) {
   needHierarchy(actor);
   const boards = await boardsOf(pool, actor);
   if (!boards.length) return 'A pessoa ainda não tem quadros. Tarefas sem quadro vão para a caixa de entrada.';
@@ -229,7 +229,7 @@ const listSchema = z.object({
   quadro: z.string().max(80).optional(),
 });
 
-async function listTool(pool: Pool, actor: Actor, args: unknown) {
+export async function listTool(pool: Pool, actor: Actor, args: unknown) {
   needHierarchy(actor);
   const parsed = listSchema.safeParse(args ?? {});
   if (!parsed.success) throw badRequest('Situação inválida. Use abertas, atrasadas, hoje, proximos_7_dias ou caixa_de_entrada.');
@@ -277,7 +277,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const INBOX = 'Caixa de entrada';
 
 /** Só tarefas da própria pessoa, não arquivadas: pelo link (id) ou pelo número, com o quadro para desempatar. */
-async function findOwnCard(db: Db, actor: Actor, ref: string, quadro?: string) {
+export async function findOwnCard(db: Db, actor: Actor, ref: string, quadro?: string) {
   const base = `SELECT c.id, c.num, c.title, c.due_date, to_char(c.due_time, 'HH24:MI') AS due_time, b.name AS board_name FROM cards c
        LEFT JOIN lists l ON l.id = c.list_id LEFT JOIN boards b ON b.id = l.board_id
       WHERE c.owner_id = $1 AND c.archived_at IS NULL`;

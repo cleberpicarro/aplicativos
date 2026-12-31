@@ -1,0 +1,287 @@
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ApiError, api, get } from '../lib/api';
+import { go } from '../lib/router';
+import { splitLinks } from '../lib/links';
+import { Icon } from './Icons';
+import { useToast } from './ui';
+
+/**
+ * Item 134: chat "Fale com o SyncTasks". Coluna à direita no computador e tela cheia no celular.
+ * Pergunta por texto, voz (Falar) ou print (Anexar ou Ctrl+V). A conversa fica só nesta aba:
+ * some ao recarregar a página ou em Nova conversa. O chat só lê e orienta; os botões embaixo da resposta
+ * levam a uma tela, abrem uma tarefa ou fazem piscar o botão certo.
+ */
+
+type Action = { kind: 'go'; path: string; label: string } | { kind: 'show'; path: string | null; target: string; label: string };
+interface Img { type: 'image/png' | 'image/jpeg'; data: string; url: string }
+interface Msg { role: 'user' | 'assistant'; text: string; image?: Img; actions?: Action[]; error?: boolean }
+interface State { enabled: boolean; configured?: boolean; used?: number; limit?: number }
+
+/** Tempo máximo esperando a resposta. Depois disso o chat desiste e volta a aceitar perguntas (nada de "Pensando…" preso). */
+const WAIT_MS = 60_000;
+const MAX_SIDE = 1600;
+
+/** Reduz o print (no máximo 1600 px no lado maior) e manda em JPEG, para a pergunta ser leve e barata. */
+async function shrink(file: Blob): Promise<Img> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => bad(new Error('Não consegui abrir esta imagem.'));
+      i.src = url;
+    });
+    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    return { type: 'image/jpeg', data: dataUrl.split(',')[1], url: dataUrl };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Texto da resposta: linhas, listas com "- ", **negrito** e links clicáveis. */
+function Rich({ text }: { text: string }) {
+  const inline = (s: string, key: string): ReactNode[] =>
+    s.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
+      if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={`${key}b${i}`}>{part.slice(2, -2)}</b>;
+      return splitLinks(part).map((p, j) => (p.href ? <a key={`${key}l${i}.${j}`} href={p.href} target="_blank" rel="noopener noreferrer">{p.text}</a> : <Fragment key={`${key}t${i}.${j}`}>{p.text}</Fragment>));
+    });
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length) blocks.push(<ul key={`u${blocks.length}`}>{list.map((l, i) => <li key={i}>{inline(l, `li${blocks.length}.${i}`)}</li>)}</ul>);
+    list = [];
+  };
+  text.split('\n').forEach((line, i) => {
+    const m = /^\s*(?:[-•*]|\d+[.)])\s+(.*)$/.exec(line);
+    if (m) { list.push(m[1]); return; }
+    flush();
+    if (line.trim()) blocks.push(<p key={`p${i}`}>{inline(line.replace(/^#+\s*/, ''), `p${i}`)}</p>);
+  });
+  flush();
+  return <>{blocks}</>;
+}
+
+/** Faz piscar o botão marcado com data-guia. No celular, botões do menu ficam atrás do ☰: pisca o ☰. */
+function pulse(target: string): boolean {
+  const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  let el = [...document.querySelectorAll(`[data-guia="${target}"]`)].find(visible) as HTMLElement | undefined;
+  let note = '';
+  if (!el && (target.startsWith('menu-') || target === 'ajuda' || target === 'meus-dados')) {
+    el = document.querySelector<HTMLElement>('[data-guia="menu"]') ?? undefined;
+    note = 'Abra o menu ☰';
+  }
+  if (!el || !visible(el)) return false;
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  el.classList.remove('guia-pisca');
+  void el.offsetWidth;
+  el.classList.add('guia-pisca');
+  if (note) el.setAttribute('data-guia-nota', note);
+  window.setTimeout(() => { el!.classList.remove('guia-pisca'); el!.removeAttribute('data-guia-nota'); }, 4500);
+  return true;
+}
+
+function useSpeech(onText: (t: string, final: boolean) => void) {
+  const Rec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  const [on, setOn] = useState(false);
+  const rec = useRef<any>(null);
+  const toast = useToast();
+  useEffect(() => () => rec.current?.abort?.(), []);
+  if (!Rec) return null;
+  const toggle = () => {
+    if (rec.current) { rec.current.stop(); return; }
+    const r = new Rec();
+    r.lang = 'pt-BR';
+    r.interimResults = true;
+    r.continuous = false;
+    r.onresult = (e: any) => {
+      let t = '';
+      let final = false;
+      for (let i = e.resultIndex; i < e.results.length; i++) { t += e.results[i][0].transcript; final = final || e.results[i].isFinal; }
+      onText(t, final);
+    };
+    r.onerror = (e: any) => {
+      if (e.error === 'no-speech') toast('Não ouvi nada. Tente de novo.', 'error');
+      else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('O navegador não deixou usar o microfone. Libere o microfone para este site e tente de novo.', 'error');
+      else if (e.error !== 'aborted') toast('Não consegui ouvir agora. Tente de novo ou escreva a pergunta.', 'error');
+    };
+    r.onend = () => { if (rec.current === r) rec.current = null; setOn(false); };
+    rec.current = r;
+    setOn(true);
+    try { r.start(); } catch { rec.current = null; setOn(false); }
+  };
+  return { on, toggle };
+}
+
+export function ChatButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <button className={`b icon chat-btn${open ? ' on' : ''}`} aria-label="Fale com o SyncTasks" onClick={onToggle} aria-expanded={open} aria-controls="chat"
+      title="Fale com o SyncTasks: tire dúvidas sobre o app e as suas tarefas">
+      <Icon name="comment" />
+    </button>
+  );
+}
+
+export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolean }) {
+  const toast = useToast();
+  const st = useQuery({ queryKey: ['chat'], queryFn: () => get<State>('/chat') });
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [text, setText] = useState('');
+  const [img, setImg] = useState<Img | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState<number | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const spoken = useRef('');
+
+  const speech = useSpeech((t, final) => {
+    setText(`${spoken.current}${spoken.current && t ? ' ' : ''}${t}`);
+    if (final) spoken.current = `${spoken.current}${spoken.current ? ' ' : ''}${t}`;
+  });
+
+  useEffect(() => { box.current?.focus(); }, []);
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [msgs, busy]);
+  useEffect(() => () => abort.current?.abort(), []);
+  // Colar um print (Ctrl+V) com o chat aberto.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
+      const f = item?.getAsFile();
+      if (!f) return;
+      e.preventDefault();
+      attach(f);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const attach = async (f: Blob) => {
+    if (!f.type.startsWith('image/')) { toast('Anexe uma imagem (print da tela).', 'error'); return; }
+    try { setImg(await shrink(f)); } catch (e) { toast((e as Error).message, 'error'); }
+  };
+
+  const send = async (history: Msg[]) => {
+    setBusy(true);
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    const timer = window.setTimeout(() => ctrl.abort(), WAIT_MS);
+    try {
+      const body = { messages: history.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text, ...(m.image ? { image: { type: m.image.type, data: m.image.data } } : {}) })) };
+      const r = await api<{ text: string; actions: Action[]; used: number; limit: number }>('POST', '/chat', body, ctrl.signal);
+      setUsed(r.used);
+      setMsgs([...history, { role: 'assistant', text: r.text, actions: r.actions }]);
+    } catch (e) {
+      const msg = ctrl.signal.aborted ? 'Não consegui responder a tempo. Tente de novo.'
+        : e instanceof ApiError ? e.message : 'Não consegui falar com o SyncTasks. Confira a internet e tente de novo.';
+      setMsgs([...history, { role: 'assistant', text: msg, error: true }]);
+    } finally {
+      window.clearTimeout(timer);
+      if (abort.current === ctrl) abort.current = null;
+      setBusy(false);
+      box.current?.focus();
+    }
+  };
+
+  const submit = () => {
+    if (busy || (!text.trim() && !img)) return;
+    const history = [...msgs.filter((m) => !m.error), { role: 'user' as const, text: text.trim(), image: img ?? undefined }];
+    setMsgs(history);
+    setText('');
+    spoken.current = '';
+    setImg(null);
+    send(history);
+  };
+  const retry = () => {
+    const history = msgs.filter((m) => !m.error);
+    if (history.length && history[history.length - 1].role === 'user' && !busy) { setMsgs(history); send(history); }
+  };
+  const fresh = () => { abort.current?.abort(); setMsgs([]); setText(''); setImg(null); spoken.current = ''; box.current?.focus(); };
+
+  const act = (a: Action) => {
+    if (!wide) onClose();
+    if (a.path) go(a.path);
+    if (a.kind !== 'show') return;
+    // Espera a tela abrir (até 3 s) e faz o botão piscar.
+    let tries = 0;
+    const tick = () => {
+      if (pulse(a.target)) return;
+      if (++tries < 15) window.setTimeout(tick, 200);
+      else toast('Não achei esse botão nesta tela.', 'error');
+    };
+    window.setTimeout(tick, a.path ? 250 : 0);
+  };
+
+  const s = st.data;
+  const limit = s?.limit ?? 0;
+  const count = used ?? s?.used ?? 0;
+  return (
+    <aside id="chat" className="chat" aria-label="Fale com o SyncTasks" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="chat-top">
+        <b>Fale com o SyncTasks</b>
+        <button className="b sm" onClick={fresh} disabled={!msgs.length && !text && !img}>Nova conversa</button>
+        <button className="b ghost icon" onClick={onClose} aria-label="Fechar o chat" title="Fechar o chat"><Icon name="x" /></button>
+      </div>
+      <div className="chat-list" ref={list} aria-live="polite">
+        {!msgs.length && (
+          <div className="chat-hello">
+            <p>Oi! Pergunte sobre o SyncTasks ou sobre as suas tarefas. Por exemplo:</p>
+            <ul>
+              {['O que vence hoje?', 'Como delego uma tarefa?', 'O que está esperando o meu ciente?'].map((q) => (
+                <li key={q}><button className="link" onClick={() => { setText(q); box.current?.focus(); }}>{q}</button></li>
+              ))}
+            </ul>
+            <p className="hint">Também dá para falar (botão Falar) ou mandar um print da tela. Eu só leio e explico: quem faz é você, pelos botões do app. A conversa não fica guardada.</p>
+          </div>
+        )}
+        {msgs.map((m, i) => (
+          <div key={i} className={`chat-msg ${m.role}${m.error ? ' error' : ''}`}>
+            {m.image && <img src={m.image.url} alt="Print enviado" />}
+            {m.role === 'assistant' ? <Rich text={m.text} /> : m.text && <p>{m.text}</p>}
+            {!!m.actions?.length && (
+              <div className="chat-acts">
+                {m.actions.map((a, j) => <button key={j} className="b sm" onClick={() => act(a)}><Icon name={a.kind === 'show' ? 'eye' : 'move'} />{a.label}</button>)}
+              </div>
+            )}
+            {m.error && i === msgs.length - 1 && <div className="chat-acts"><button className="b sm" onClick={retry} disabled={busy}><Icon name="refresh" />Tentar de novo</button></div>}
+          </div>
+        ))}
+        {busy && <div className="chat-msg assistant wait" role="status">Pensando…</div>}
+      </div>
+      {s && s.enabled && s.configured === false && <p className="chat-warn">O chat ainda não está ligado: falta a chave do Claude no servidor. Avise a administração.</p>}
+      <form className="chat-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {img && (
+          <div className="chat-img">
+            <img src={img.url} alt="Print anexado" />
+            <button type="button" className="b ghost icon sm" aria-label="Tirar o print" title="Tirar o print" onClick={() => setImg(null)}><Icon name="x" /></button>
+          </div>
+        )}
+        <textarea ref={box} className="input" rows={3} value={text} maxLength={4000} aria-label="Sua pergunta"
+          placeholder={speech?.on ? 'Pode falar…' : 'Escreva sua pergunta'}
+          onChange={(e) => { setText(e.target.value); spoken.current = e.target.value; }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+        <div className="chat-tools">
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; }} />
+          <button type="button" className="b sm" onClick={() => file.current?.click()} title="Anexar um print da tela (ou cole com Ctrl+V)"><Icon name="image" />Anexar print</button>
+          {speech && (
+            <button type="button" className={`b sm${speech.on ? ' rec' : ''}`} aria-pressed={speech.on} onClick={() => { spoken.current = text; speech.toggle(); }} title="Fale a pergunta em vez de escrever">
+              <Icon name="mic" />{speech.on ? 'Parar' : 'Falar'}
+            </button>
+          )}
+          <span className="grow" />
+          {!!limit && <small className="hint" title="Perguntas que você fez hoje">{count} de {limit} hoje</small>}
+          <button type="submit" className="b pri sm" disabled={busy || (!text.trim() && !img)}><Icon name="send" />Enviar</button>
+        </div>
+      </form>
+    </aside>
+  );
+}

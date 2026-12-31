@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, patch, post } from '../lib/api';
 import { ErrorText, useMe } from '../components/ui';
 import { LATE_TONES, TODAY_TONES, cardNo, plural, toneOf } from '../lib/format';
@@ -19,6 +19,7 @@ export function SettingsPage() {
     <div className="page settings-page">
       <p className="hint" style={{ marginTop: 0 }}>Valem para todas as pessoas, em qualquer computador e no celular.</p>
       {me.similar && <SimilarBlock />}
+      <ChatSettings />
       <HighlightSettings />
       <AckedOpenBlock />
       <HealthBlock />
@@ -180,6 +181,44 @@ function AckedOpenBlock() {
           onClose={() => setConfirm(false)}
         />
       )}
+    </section>
+  );
+}
+
+interface ChatAdmin { configured: boolean; all: boolean; listed: number; monthUsd: number; capUsd: number; dailyPerPerson: number; monthQuestions: number; monthPeople: number; model: string }
+
+/** Item 134: liberar o chat “Fale com o SyncTasks” para todos e ver quanto ele gastou no mês. */
+function ChatSettings() {
+  const q = useQuery({ queryKey: ['admin-chat'], queryFn: () => get<ChatAdmin>('/admin/chat') });
+  const qc = useQueryClient();
+  const { run, busy, error } = useAction();
+  const c = q.data;
+  const set = (all: boolean) => run(async () => {
+    await patch('/admin/chat', { all });
+    await q.refetch();
+    await qc.invalidateQueries({ queryKey: ['me'] });
+  }, all ? 'Chat liberado para todas as pessoas.' : 'Chat de volta só para quem está na lista.');
+  const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
+  return (
+    <section className="settings-block" aria-labelledby="st-chat">
+      <h2 id="st-chat">Fale com o SyncTasks (chat)</h2>
+      <p className="hint" style={{ margin: 0 }}>
+        O chat responde dúvidas sobre o app e sobre as tarefas que cada pessoa já pode ver (gestores também consultam a equipe; privadas de outros, nunca). Ele só lê e mostra onde clicar: não muda nada. A conversa não fica guardada.
+      </p>
+      {q.isLoading && <p className="loading">Carregando…</p>}
+      {c && (
+        <>
+          {!c.configured && <p className="chat-warn" style={{ margin: 0 }}>Falta ligar: a chave do Claude (ANTHROPIC_API_KEY) não está no servidor.</p>}
+          <label className="check">
+            <input type="checkbox" checked={c.all} disabled={busy} onChange={(e) => set(e.target.checked)} />
+            <span><b>Liberar para todas as pessoas</b><small>{c.all ? 'Todos veem o botão no topo.' : `Desligado: só ${c.listed === 1 ? 'a pessoa que está na lista do servidor (CHAT_EMAILS) vê' : `as ${c.listed} pessoas que estão na lista do servidor (CHAT_EMAILS) veem`} o botão.`}</small></span>
+          </label>
+          <p style={{ margin: 0 }}>
+            Este mês: <b>{c.monthQuestions}</b> {c.monthQuestions === 1 ? 'pergunta' : 'perguntas'} de {c.monthPeople} {c.monthPeople === 1 ? 'pessoa' : 'pessoas'}, gasto de <b>{usd(c.monthUsd)}</b> de um teto de {usd(c.capUsd)}. Cada pessoa pode fazer até {c.dailyPerPerson} perguntas por dia.
+          </p>
+        </>
+      )}
+      <ErrorText error={q.error ?? error} />
     </section>
   );
 }

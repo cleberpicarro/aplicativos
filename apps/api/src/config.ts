@@ -48,6 +48,14 @@ export const config = {
     apiKey: process.env.ANTHROPIC_API_KEY || null,
     monthlyCapUsd: Number(process.env.TAREFAS_PARECIDAS_TETO_USD ?? 1) || 1,
   },
+  // Item 134: chat "Fale com o SyncTasks". Começa só para quem está em CHAT_EMAILS (se vazio, a mesma lista das
+  // tarefas parecidas); em Configurações a administração libera para todos. Mesma chave do Claude.
+  chat: {
+    emails: (process.env.CHAT_EMAILS ?? process.env.TAREFAS_PARECIDAS_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    apiKey: process.env.ANTHROPIC_API_KEY || null,
+    monthlyCapUsd: Number(process.env.CHAT_TETO_USD ?? 10) || 10,
+    dailyPerPerson: Number(process.env.CHAT_LIMITE_DIA ?? 30) || 30,
+  },
   // Front-end compilado (servido pela API em produção)
   webDist: process.env.WEB_DIST ?? path.resolve(API_ROOT, '../web/dist'),
 };

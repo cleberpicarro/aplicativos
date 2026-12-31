@@ -85,7 +85,7 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
       {card.inInbox ? (
         <>
           <button className="b pri" title={TIPS.accept} onClick={() => setSub('accept')}>Aceitar e organizar</button>
-          {reports && !d?.noPass && <button className="b" title={TIPS.delegateInbox} onClick={() => setSub('delegate')}><Icon name="out" />Delegar</button>}
+          {reports && !d?.noPass && <button className="b" data-guia="tarefa-delegar" title={TIPS.delegateInbox} onClick={() => setSub('delegate')}><Icon name="out" />Delegar</button>}
           {!d && (
             <button className="b" title={TIPS.discard} onClick={async () => { if (await discard([card.id])) onClose(); }}>
               <Icon name="archive" />Descartar
@@ -96,14 +96,14 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
       ) : (
         <>
           {wide && (
-            <button className={`b ${card.completedAt ? '' : 'pri'}`} title={card.completedAt ? TIPS.uncomplete : TIPS.complete} onClick={toggleDone} disabled={busy}>
+            <button data-guia="tarefa-concluir" className={`b ${card.completedAt ? '' : 'pri'}`} title={card.completedAt ? TIPS.uncomplete : TIPS.complete} onClick={toggleDone} disabled={busy}>
               <Icon name="check" />{card.completedAt ? 'Desfazer conclusão' : 'Concluir'}
             </button>
           )}
           {reports && !childOpen && !card.completedAt && !d?.noPass && (
-            <button className="b" title={TIPS.delegate} onClick={() => setSub('delegate')}><Icon name="out" />Delegar</button>
+            <button className="b" data-guia="tarefa-delegar" title={TIPS.delegate} onClick={() => setSub('delegate')}><Icon name="out" />Delegar</button>
           )}
-          {!card.completedAt && <button className="b" title={TIPS.transfer} onClick={() => setSub('transfer')}><Icon name="move" />Transferir</button>}
+          {!card.completedAt && <button className="b" data-guia="tarefa-transferir" title={TIPS.transfer} onClick={() => setSub('transfer')}><Icon name="move" />Transferir</button>}
           {!card.completedAt && !d && !childOpen && (
             <button className="b" title={TIPS.discardCard} onClick={async () => { if (await discardCard(card.id)) onClose(); }}>
               <Icon name="archive" />Descartar
@@ -199,7 +199,7 @@ export function CardModal({ code, onClose }: { code: string; onClose: () => void
               </div>
               {!wide && owner && !archived && !card.inInbox && (
                 <div className="mobile-quick">
-                  <button className={`b ${card.completedAt ? '' : 'pri'}`} title={card.completedAt ? TIPS.uncomplete : TIPS.complete} onClick={toggleDone} disabled={busy || !canToggle}>
+                  <button data-guia="tarefa-concluir" className={`b ${card.completedAt ? '' : 'pri'}`} title={card.completedAt ? TIPS.uncomplete : TIPS.complete} onClick={toggleDone} disabled={busy || !canToggle}>
                     <Icon name="check" />{card.completedAt ? 'Desfazer conclusão' : 'Concluir'}
                   </button>
                   <DueEditor id={card.id} value={card.dueDate} time={card.dueTime} />
@@ -404,7 +404,7 @@ function DueEditor({ id, value, time }: { id: string; value: string | null; time
   return (
     <div className="due-edit">
       <div style={{ display: 'flex', gap: 4 }}>
-        <input type="date" className="input" aria-label="Prazo" value={value ?? ''}
+        <input type="date" data-guia="tarefa-prazo" className="input" aria-label="Prazo" value={value ?? ''}
           onChange={(e) => set(e.target.value || null, 'Prazo atualizado.')} />
         {value && <button className="b ghost icon" aria-label="Remover prazo" onClick={() => set(null, 'Prazo removido.')}><Icon name="x" /></button>}
       </div>

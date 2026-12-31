@@ -31,6 +31,7 @@ import { handleRpc } from './services/mcp.js';
 import { isoDate } from './lib/dates.js';
 import { usage } from './services/usage.js';
 import * as similar from './services/similar.js';
+import * as chat from './services/chat.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -94,7 +95,7 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     reply.header('Content-Security-Policy', CSP);
     if (config.production) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   });
@@ -629,6 +630,11 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
     return { ok: true };
   });
 
+  /* ---------------- chat "Fale com o SyncTasks" (item 134) ---------------- */
+  // Só lê e orienta. Fica de fora da substituição (não está em SUBSTITUTE_ROUTES). A conversa não é guardada.
+  app.get('/api/chat', async (req) => chat.state(pool, need(req)));
+  app.post('/api/chat', { bodyLimit: 8 * 1024 * 1024 }, async (req) => chat.ask(pool, need(req), chat.askSchema.parse(req.body)));
+
   /* ---------------- avisos no aparelho (item 119) ---------------- */
   app.get('/api/push', async (req) => {
     const a = need(req);
@@ -701,6 +707,16 @@ export async function buildApp({ pool, logger = false, serveWeb = false }: AppOp
     return inTx(req, (db) => health.retryFailedMail(db, a));
   });
   // Item 132: tarefas parecidas (teste). Só administrador que está em TAREFAS_PARECIDAS_EMAILS; os demais recebem 403.
+  // Item 134: liberar o chat para todos e ver o gasto do mês.
+  app.get('/api/admin/chat', async (req) => {
+    needAdmin(req);
+    return chat.adminState(pool);
+  });
+  app.patch('/api/admin/chat', async (req) => {
+    needAdmin(req);
+    const { all } = z.object({ all: z.boolean() }).parse(req.body);
+    return chat.setAll(pool, all);
+  });
   app.get('/api/admin/similar', async (req) => {
     const a = needAdmin(req);
     return similar.state(pool, a);
