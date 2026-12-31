@@ -1211,7 +1211,24 @@ table.t.phase tr:focus-visible { outline: 2px solid var(--accent); outline-offse
 /* Item 134: chat "Fale com o SyncTasks". Coluna à direita no computador; tela cheia no celular.
    Tudo em rem, para seguir o tamanho do texto escolhido em Meus dados (A− / A+). */
 
-.chat-btn.on { border-color: var(--accent); color: var(--accent); }
+.chat-btn { display: inline-flex; align-items: center; gap: 7px; height: 2rem; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; font-size: 0.9rem; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.chat-btn:hover { filter: brightness(1.08); }
+.chat-btn.on { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.chat-btn .ico, .chat-btn svg { flex: none; }
+/* Item 135: sem espaço na barra do topo, fica só a bolinha azul (o ChatButton mede e põe .small). */
+.chat-btn.small { width: 2rem; padding: 0; justify-content: center; }
+.chat-btn.small .chat-btn-txt { display: none; }
+.topbar-l { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 0 1 auto; }
+.chat-anchor { position: relative; display: inline-flex; flex: none; }
+/* Abaixo das janelas (.scrim, 50) e do menu do celular: não cobre a tarefa aberta. */
+.chat-intro { position: absolute; top: calc(100% + 10px); left: -8px; z-index: 45; width: 17rem; max-width: calc(100vw - 24px); background: #1d2433; color: #fff; border-radius: 10px; padding: 12px 14px; font-size: 0.88rem;
+  line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.chat-intro b { display: block; font-size: 0.95rem; margin-bottom: 4px; }
+.chat-intro p { margin: 0; }
+.chat-intro-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+.chat-intro-row .b { background: #fff; color: #1d2433; border-color: #fff; font-weight: 600; }
+.chat-intro::after { content: ''; position: absolute; top: -7px; left: 18px; border: 7px solid transparent; border-top: 0; border-bottom-color: #1d2433; }
 .chat { position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; width: 25rem; max-width: 100vw; display: flex; flex-direction: column;
   background: var(--bg); color: var(--fg); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
 .app.chat-open main { padding-right: calc(28px + 25rem); }

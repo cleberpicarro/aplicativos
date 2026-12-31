@@ -202,7 +202,7 @@ export function HelpPage({ isAdmin, onLegend, onKeys }: { isAdmin: boolean; onLe
       </Sec>
 
       <Sec id="chat" title="Fale com o SyncTasks (chat)">
-        <p>Para quem está liberado, o botão de balão no topo, ao lado da busca, abre um chat para tirar dúvidas sobre o app e sobre as suas tarefas: o que vence hoje, o que está atrasado, o que espera o seu ciente, como delegar. Gestores também perguntam sobre as tarefas da equipe. Tarefas privadas de outras pessoas nunca aparecem.</p>
+        <p>Para quem está liberado, o botão azul <b>Pergunte ao SyncTasks</b> no topo, ao lado do título da tela, abre um chat (em telas estreitas ele vira só uma bolinha azul com o balão) para tirar dúvidas sobre o app e sobre as suas tarefas: o que vence hoje, o que está atrasado, o que espera o seu ciente, como delegar. Gestores também perguntam sobre as tarefas da equipe. Tarefas privadas de outras pessoas nunca aparecem.</p>
         <ul>
           <li>Escreva a pergunta e tecle Enter, ou use <b>Falar</b> (no Chrome e no Edge) e <b>Anexar print</b> (ou cole um print com Ctrl+V).</li>
           <li>O chat só lê e explica: ele não cria, não muda e não conclui nada. Embaixo da resposta podem aparecer botões que levam à tela certa, abrem a tarefa ou fazem piscar o botão em que você deve clicar.</li>

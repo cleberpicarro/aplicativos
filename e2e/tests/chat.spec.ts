@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { test, expect, entrar } from './apoio';
+import { test, expect, entrar, EQUIPE, SENHA } from './apoio';
 
 /**
  * Item 134: chat "Fale com o SyncTasks". A resposta do Claude é trocada por uma falsa (page.route), porque os
@@ -80,6 +80,25 @@ test.describe('Fale com o SyncTasks (item 134)', () => {
     await chat.getByRole('button', { name: 'Tentar de novo' }).click();
     await expect(chat.getByText('É a tela de Tarefas.')).toBeVisible();
     await expect(chat.getByText('Você já fez as 30 perguntas de hoje.')).toBeHidden();
+  });
+
+  test('item 135: botão azul com texto e balão de Novidade só até clicar em Entendi', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 860 });
+    // Sem o entrar() de sempre, que já marca o balão como visto.
+    await page.goto('/');
+    await page.getByLabel('E-mail').fill(EQUIPE.marina);
+    await page.getByLabel('Senha', { exact: true }).fill(SENHA);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    const botao = page.getByRole('button', { name: 'Fale com o SyncTasks' });
+    await expect(botao).toContainText('Pergunte ao SyncTasks');
+    const balao = page.getByRole('dialog', { name: 'Novidade: Fale com o SyncTasks' });
+    await expect(balao).toBeVisible();
+    await balao.getByRole('button', { name: 'Entendi' }).click();
+    await expect(balao).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.topbar h1')).toBeVisible();
+    await expect(botao).toBeVisible();
+    await expect(balao).toHaveCount(0);
   });
 
   test('quem não está liberado não vê o botão', async ({ page }) => {
