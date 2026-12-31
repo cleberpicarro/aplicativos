@@ -273,7 +273,12 @@ function Shell() {
           {/* Item 135: o botão do chat fica ao lado do título, à vista; assim ele não empurra Quadro/Tabela. */}
           <div className="topbar-l">
             <h1>{PAGES[page]?.title}</h1>
-            {showChat && <ChatButton open={chatOpen} onToggle={() => setChatOpen((o) => !o)} />}
+            {showChat && (
+              <span className="chat-anchor">
+                <ChatButton key={page} open={chatOpen} onToggle={() => setChatOpen((o) => !o)} />
+                <ChatIntro open={chatOpen} />
+              </span>
+            )}
           </div>
           <div className="tools">
             {(acting || me.substitution.covering.length > 0) && <ActingPicker />}
@@ -306,7 +311,6 @@ function Shell() {
       {myData && <MyDataDialog onClose={() => setMyData(false)} font={font} theme={theme} />}
       {keysHelp && <ShortcutsDialog onClose={() => setKeysHelp(false)} />}
       {showChat && <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />}
-      {showChat && <ChatIntro open={chatOpen} />}
       <ArrivalBalloon />
     </div>
   );

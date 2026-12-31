@@ -1220,7 +1220,9 @@ table.t.phase tr:focus-visible { outline: 2px solid var(--accent); outline-offse
 .chat-btn.small { width: 2rem; padding: 0; justify-content: center; }
 .chat-btn.small .chat-btn-txt { display: none; }
 .topbar-l { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 0 1 auto; }
-.chat-intro { position: fixed; z-index: 65; width: 17rem; background: #1d2433; color: #fff; border-radius: 10px; padding: 12px 14px; font-size: 0.88rem;
+.chat-anchor { position: relative; display: inline-flex; flex: none; }
+/* Abaixo das janelas (.scrim, 50) e do menu do celular: não cobre a tarefa aberta. */
+.chat-intro { position: absolute; top: calc(100% + 10px); left: -8px; z-index: 45; width: 17rem; max-width: calc(100vw - 24px); background: #1d2433; color: #fff; border-radius: 10px; padding: 12px 14px; font-size: 0.88rem;
   line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
 .chat-intro b { display: block; font-size: 0.95rem; margin-bottom: 4px; }
 .chat-intro p { margin: 0; }

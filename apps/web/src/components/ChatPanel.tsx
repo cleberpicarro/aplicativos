@@ -159,6 +159,8 @@ export function ChatButton({ open, onToggle }: { open: boolean; onToggle: () => 
     ro.observe(btn);
     const tools = bar.querySelector('.tools');
     if (tools) ro.observe(tools);
+    const h1 = bar.querySelector('h1');
+    if (h1) ro.observe(h1);
     return () => ro.disconnect();
   }, []);
   return (
@@ -174,30 +176,20 @@ function introSeen() {
   try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return true; }
 }
 
-/** Item 135: balão "Novidade" apontando para o botão, só até a pessoa clicar em Entendi ou abrir o chat (vale por navegador). */
+/**
+ * Item 135: balão "Novidade" apontando para o botão, só até a pessoa clicar em Entendi ou abrir o chat (vale por navegador).
+ * Fica preso ao botão (dentro de .chat-anchor), então acompanha o botão quando o título muda ou a página rola.
+ */
 export function ChatIntro({ open }: { open: boolean }) {
   const [seen, setSeen] = useState(introSeen);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const done = () => {
     try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* sem armazenamento: some só nesta visita */ }
     setSeen(true);
   };
   useEffect(() => { if (open && !seen) done(); }, [open, seen]);
-  useEffect(() => {
-    if (seen) return;
-    const place = () => {
-      const b = document.querySelector<HTMLElement>('.chat-btn');
-      const r = b?.getBoundingClientRect();
-      setPos(r && r.width ? { top: r.bottom + 10, left: Math.max(8, r.left - 8) } : null);
-    };
-    place();
-    const t = setTimeout(place, 300);
-    window.addEventListener('resize', place);
-    return () => { clearTimeout(t); window.removeEventListener('resize', place); };
-  }, [seen]);
-  if (seen || open || !pos) return null;
+  if (seen || open) return null;
   return (
-    <div className="chat-intro" role="dialog" aria-label="Novidade: Fale com o SyncTasks" style={{ top: pos.top, left: pos.left }}>
+    <div className="chat-intro" role="dialog" aria-label="Novidade: Fale com o SyncTasks">
       <b>Novidade: Fale com o SyncTasks</b>
       <p>Tire dúvidas de como usar o app, pergunte o que vence hoje ou cole um print. Ele mostra onde clicar.</p>
       <div className="chat-intro-row"><button className="b" onClick={done}>Entendi</button></div>
