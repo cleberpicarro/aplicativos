@@ -241,6 +241,13 @@ describe('limites, custo e erros', () => {
     const images = sent[0].messages.flatMap((m: any) => (Array.isArray(m.content) ? m.content : [])).filter((b: any) => b.type === 'image');
     expect(images).toHaveLength(1);
     expect(sent[0].messages[2].content.some((b: any) => b.type === 'image')).toBe(true);
+    // Conversa longa e resposta longa não travam: o servidor usa só as últimas 20 e corta os textos.
+    script = [{ text: 'ok' }];
+    const long = Array.from({ length: 45 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: i % 2 ? 'x'.repeat(12000) : `pergunta ${i}`, ...(i === 2 ? { hadImage: true } : {}) }));
+    const r2 = await call('gest', 'POST', '/api/chat', { messages: long });
+    expect(r2.status).toBe(200);
+    expect(sent[1].messages.length).toBeLessThanOrEqual(20);
+    expect(sent[1].messages.every((m: any) => JSON.stringify(m.content).length < 9000)).toBe(true);
     const bad = await call('gest', 'POST', '/api/chat', { messages: [{ role: 'user', text: 'oi' }, { role: 'assistant', text: 'olá' }] });
     expect(bad.status).toBe(422);
     const wrongType = await call('gest', 'POST', '/api/chat', { messages: [{ role: 'user', text: 'oi', image: { type: 'text/html', data: 'aGk=' } }] });

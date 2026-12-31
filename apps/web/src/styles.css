@@ -1255,3 +1255,6 @@ table.t.phase tr:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 @media (prefers-reduced-motion: reduce) { .guia-pisca { animation: none; } }
 .settings-block .check small { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+.chat[hidden] { display: none; }
+/* Com o chat ao lado, as janelas (tarefa, delegar…) ficam centralizadas no espaço que sobra, sem ir para baixo dele. */
+@media (min-width: 1101px) { .app.chat-open .scrim { right: 25rem; } }

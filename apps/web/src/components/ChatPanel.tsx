@@ -72,7 +72,15 @@ function Rich({ text }: { text: string }) {
 
 /** Faz piscar o botão marcado com data-guia. No celular, botões do menu ficam atrás do ☰: pisca o ☰. */
 function pulse(target: string): boolean {
-  const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // Visível e por cima (não escondido atrás do chat ou de outra janela).
+  const visible = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1);
+    const y = Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1);
+    const top = document.elementFromPoint(x, y);
+    return !top || el.contains(top) || top.contains(el) || !top.closest('#chat');
+  };
   let el = [...document.querySelectorAll(`[data-guia="${target}"]`)].find(visible) as HTMLElement | undefined;
   let note = '';
   if (!el && (target.startsWith('menu-') || target === 'ajuda' || target === 'meus-dados')) {
@@ -80,7 +88,7 @@ function pulse(target: string): boolean {
     note = 'Abra o menu ☰';
   }
   if (!el || !visible(el)) return false;
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   el.classList.remove('guia-pisca');
   void el.offsetWidth;
   el.classList.add('guia-pisca');
@@ -130,7 +138,8 @@ export function ChatButton({ open, onToggle }: { open: boolean; onToggle: () => 
   );
 }
 
-export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolean }) {
+/** Com o chat fechado, ele só fica escondido: a conversa continua até Nova conversa ou recarregar a página. */
+export function ChatPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
   const st = useQuery({ queryKey: ['chat'], queryFn: () => get<State>('/chat') });
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -143,18 +152,24 @@ export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolea
   const file = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
   const spoken = useRef('');
+  /** Muda a cada Nova conversa: resposta de uma conversa antiga não volta para a tela. */
+  const gen = useRef(0);
+  const aside = useRef<HTMLElement>(null);
 
   const speech = useSpeech((t, final) => {
     setText(`${spoken.current}${spoken.current && t ? ' ' : ''}${t}`);
     if (final) spoken.current = `${spoken.current}${spoken.current ? ' ' : ''}${t}`;
   });
 
-  useEffect(() => { box.current?.focus(); }, []);
+  useEffect(() => { if (open) box.current?.focus(); }, [open]);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [msgs, busy]);
   useEffect(() => () => abort.current?.abort(), []);
-  // Colar um print (Ctrl+V) com o chat aberto.
+  // Colar um print (Ctrl+V) dentro do chat. Texto copiado (do Excel, por exemplo, que leva imagem junto) cola como texto.
   useEffect(() => {
+    if (!open) return;
     const onPaste = (e: ClipboardEvent) => {
+      if (!aside.current?.contains(e.target as Node)) return;
+      if (e.clipboardData?.types.includes('text/plain')) return;
       const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
       const f = item?.getAsFile();
       if (!f) return;
@@ -163,7 +178,7 @@ export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolea
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const attach = async (f: Blob) => {
     if (!f.type.startsWith('image/')) { toast('Anexe uma imagem (print da tela).', 'error'); return; }
@@ -172,23 +187,30 @@ export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolea
 
   const send = async (history: Msg[]) => {
     setBusy(true);
+    const mine = gen.current;
     const ctrl = new AbortController();
     abort.current = ctrl;
     const timer = window.setTimeout(() => ctrl.abort(), WAIT_MS);
     try {
-      const body = { messages: history.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text, ...(m.image ? { image: { type: m.image.type, data: m.image.data } } : {}) })) };
+      // Só as últimas 20 mensagens, textos cortados e só o print da última pergunta (o servidor usa só esse).
+      const recent = history.filter((m) => !m.error).slice(-20);
+      const body = { messages: recent.map((m, i) => ({
+        role: m.role, text: m.text.slice(0, 8000),
+        ...(m.image && i === recent.length - 1 ? { image: { type: m.image.type, data: m.image.data } } : m.image ? { hadImage: true } : {}),
+      })) };
       const r = await api<{ text: string; actions: Action[]; used: number; limit: number }>('POST', '/chat', body, ctrl.signal);
+      if (gen.current !== mine) return;
       setUsed(r.used);
       setMsgs([...history, { role: 'assistant', text: r.text, actions: r.actions }]);
     } catch (e) {
+      if (gen.current !== mine) return;
       const msg = ctrl.signal.aborted ? 'Não consegui responder a tempo. Tente de novo.'
         : e instanceof ApiError ? e.message : 'Não consegui falar com o SyncTasks. Confira a internet e tente de novo.';
       setMsgs([...history, { role: 'assistant', text: msg, error: true }]);
     } finally {
       window.clearTimeout(timer);
       if (abort.current === ctrl) abort.current = null;
-      setBusy(false);
-      box.current?.focus();
+      if (gen.current === mine) { setBusy(false); box.current?.focus(); }
     }
   };
 
@@ -205,10 +227,11 @@ export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolea
     const history = msgs.filter((m) => !m.error);
     if (history.length && history[history.length - 1].role === 'user' && !busy) { setMsgs(history); send(history); }
   };
-  const fresh = () => { abort.current?.abort(); setMsgs([]); setText(''); setImg(null); spoken.current = ''; box.current?.focus(); };
+  const fresh = () => { gen.current++; abort.current?.abort(); setBusy(false); setMsgs([]); setText(''); setImg(null); spoken.current = ''; box.current?.focus(); };
 
   const act = (a: Action) => {
-    if (!wide) onClose();
+    // Só no computador largo o chat fica ao lado sem cobrir a tela; nos demais, ele sai da frente (a conversa continua).
+    if (window.innerWidth <= 1100) onClose();
     if (a.path) go(a.path);
     if (a.kind !== 'show') return;
     // Espera a tela abrir (até 3 s) e faz o botão piscar.
@@ -225,7 +248,9 @@ export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolea
   const limit = s?.limit ?? 0;
   const count = used ?? s?.used ?? 0;
   return (
-    <aside id="chat" className="chat" aria-label="Fale com o SyncTasks" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    // As teclas digitadas no chat não chegam aos atalhos do app nem à janela aberta (Ctrl+Enter não confirma nada lá).
+    <aside id="chat" ref={aside} className="chat" hidden={!open} aria-label="Fale com o SyncTasks"
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose(); }}>
       <div className="chat-top">
         <b>Fale com o SyncTasks</b>
         <button className="b sm" onClick={fresh} disabled={!msgs.length && !text && !img}>Nova conversa</button>
@@ -268,7 +293,7 @@ export function ChatPanel({ onClose, wide }: { onClose: () => void; wide: boolea
         <textarea ref={box} className="input" rows={3} value={text} maxLength={4000} aria-label="Sua pergunta"
           placeholder={speech?.on ? 'Pode falar…' : 'Escreva sua pergunta'}
           onChange={(e) => { setText(e.target.value); spoken.current = e.target.value; }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
         <div className="chat-tools">
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; }} />
           <button type="button" className="b sm" onClick={() => file.current?.click()} title="Anexar um print da tela (ou cole com Ctrl+V)"><Icon name="image" />Anexar print</button>

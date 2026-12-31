@@ -321,12 +321,15 @@ export const askSchema = z.object({
     .array(
       z.object({
         role: z.enum(['user', 'assistant']),
-        text: z.string().max(8000),
+        // As respostas do chat podem ser longas; toMessages corta cada texto antes de mandar ao Claude.
+        text: z.string().max(40_000),
         image: z.object({ type: z.enum(IMAGE_TYPES), data: z.string().max(7_000_000).regex(/^[A-Za-z0-9+/]+=*$/) }).optional(),
+        /** Mensagem antiga que tinha um print (a tela manda o print só na última pergunta). */
+        hadImage: z.boolean().optional(),
       }),
     )
     .min(1)
-    .max(40),
+    .max(200),
 });
 export type AskInput = z.infer<typeof askSchema>;
 
@@ -344,8 +347,9 @@ export function toMessages(input: AskInput): Anthropic.MessageParam[] {
       return;
     }
     const parts: Anthropic.ContentBlockParam[] = [];
+    const old = !last && (!!m.image || !!m.hadImage);
     if (m.image && last) parts.push({ type: 'image', source: { type: 'base64', media_type: m.image.type, data: m.image.data } });
-    parts.push({ type: 'text', text: text || (m.image ? (last ? 'Explique este print.' : '(print enviado antes)') : '(vazio)') + (m.image && !last && text ? ' (com um print, enviado antes)' : '') });
+    parts.push({ type: 'text', text: text ? text + (old ? ' (com um print, enviado antes)' : '') : m.image && last ? 'Explique este print.' : old ? '(print enviado antes)' : '(vazio)' });
     if (out.length && out[out.length - 1].role === 'user') (out[out.length - 1].content as Anthropic.ContentBlockParam[]).push(...parts);
     else out.push({ role: 'user', content: parts });
   });

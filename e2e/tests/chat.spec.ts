@@ -51,9 +51,14 @@ test.describe('Fale com o SyncTasks (item 134)', () => {
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[1].messages.map((m: any) => m.role)).toEqual(['user', 'assistant', 'user']);
 
+    // Fechar e abrir de novo mantém a conversa; só Nova conversa limpa.
+    await chat.getByLabel('Sua pergunta').press('Escape');
+    await expect(chat).toBeHidden();
+    await page.getByRole('button', { name: 'Fale com o SyncTasks' }).click();
+    await expect(chat.getByText('E para arquivar?')).toBeVisible();
     await chat.getByRole('button', { name: 'Nova conversa' }).click();
     await expect(chat.getByText('Pergunte sobre o SyncTasks')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await chat.getByLabel('Sua pergunta').press('Escape');
     await expect(chat).toBeHidden();
   });
 
@@ -101,6 +106,8 @@ test.describe('Fale com o SyncTasks (item 134)', () => {
     if (vw <= 820) {
       await expect(chat).toBeHidden();
       await expect(page.locator('[data-guia="menu"]')).toHaveClass(/guia-pisca/);
+      await page.getByRole('button', { name: 'Fale com o SyncTasks' }).click();
+      await expect(chat.getByText('Onde vejo o que deleguei?')).toBeVisible();
     } else {
       await expect(page.locator('[data-guia="menu-delegadas"]')).toHaveClass(/guia-pisca/);
     }

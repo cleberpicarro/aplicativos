@@ -302,7 +302,7 @@ function Shell() {
       {legend && <LegendDialog onClose={() => setLegend(false)} />}
       {myData && <MyDataDialog onClose={() => setMyData(false)} font={font} theme={theme} />}
       {keysHelp && <ShortcutsDialog onClose={() => setKeysHelp(false)} />}
-      {chatOpen && showChat && <ChatPanel wide={wide} onClose={() => setChatOpen(false)} />}
+      {showChat && <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />}
       <ArrivalBalloon />
     </div>
   );
