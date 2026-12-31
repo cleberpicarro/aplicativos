@@ -122,6 +122,15 @@ Bloco em **Configurações** que procura, nas tarefas abertas da própria pessoa
 
 Os títulos e as descrições das tarefas abertas da pessoa vão para a Anthropic na busca. A chave **nunca** vai para o repositório.
 
+### Fale com o SyncTasks (item 134, chat)
+
+Botão de balão no topo, ao lado da busca: um chat com o **Claude Haiku 5.5** que responde dúvidas de uso (com o texto da tela Ajuda) e sobre as tarefas que a pessoa já pode ver no app; gestores também consultam a equipe (privadas de outros, nunca). Ele só lê: nunca cria, muda, delega ou conclui nada. Pode levar a uma tela, abrir uma tarefa e fazer piscar o botão certo. Aceita print (Anexar ou Ctrl+V) e voz (Falar, no Chrome e no Edge). A conversa não fica guardada; o banco guarda só quantas perguntas cada pessoa fez por dia e o custo. Fica desligado no modo substituto. Usa a mesma `ANTHROPIC_API_KEY` das tarefas parecidas. No serviço **synctasks** → **Environment** (todas opcionais):
+
+1. `CHAT_EMAILS`: quem usa enquanto não estiver liberado para todos (e-mails separados por vírgula). Sem ela, vale a lista de `TAREFAS_PARECIDAS_EMAILS`.
+2. `CHAT_TETO_USD`: teto de gasto por mês (padrão 10 dólares). `CHAT_LIMITE_DIA`: perguntas por pessoa por dia (padrão 30).
+
+Para liberar para todos: **Configurações** → bloco **Fale com o SyncTasks** → **Liberar para todas as pessoas**. As tarefas que o chat consulta e os prints vão para a Anthropic na hora da pergunta.
+
 ### Avisos de problemas e faxina
 
 Se um e-mail não sair (depois de 5 tentativas), ficar parado na fila ou houver um erro inesperado no servidor, cada administrador recebe **um e-mail por dia**, a partir das 8h, com o resumo; a tela **Configurações** mostra os últimos 7 dias e tem **Tentar de novo** para os e-mails. Uma vez por dia o app apaga logins vencidos, e-mails enviados há mais de 90 dias, avisos lidos há mais de 180 dias e erros com mais de 90 dias. Tarefas, comentários e o log nunca são apagados. As tarefas automáticas usam uma trava no banco (`pg_try_advisory_xact_lock`), então dois servidores ligados ao mesmo tempo não mandam e-mail em dobro.

@@ -24,9 +24,10 @@ export function setActingAs(id: string | null) {
   window.location.reload();
 }
 
-export async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api${url}`, {
     method,
+    signal,
     credentials: 'same-origin',
     headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -113,6 +114,8 @@ export interface Me {
   highlight: { late: string | null; today: string | null };
   /** Item 132: bloco “Tarefas parecidas” em Configurações (teste, só quem está na lista). */
   similar?: boolean;
+  /** Item 134: botão “Fale com o SyncTasks” no topo. */
+  chat?: boolean;
   today: string;
   /** Item 72: quem a pessoa substitui (seletor do topo), em nome de quem está agindo agora e quem a substitui. */
   substitution: {

@@ -294,6 +294,9 @@ describe('permissões em massa (frente 2)', () => {
       { method: 'POST', url: '/api/admin/similar/merge', body: { keepId: s.own, mergeId: s.done }, route: 'POST /api/admin/similar/merge' },
       { method: 'POST', url: '/api/admin/similar/undo-merge', body: { mergeId: s.own }, route: 'POST /api/admin/similar/undo-merge' },
       { method: 'POST', url: '/api/admin/similar/ignore', body: { a: s.own, b: s.done }, route: 'POST /api/admin/similar/ignore' },
+      // item 134: liberar o chat para todos
+      { method: 'GET', url: '/api/admin/chat', route: 'GET /api/admin/chat' },
+      { method: 'PATCH', url: '/api/admin/chat', body: { all: true }, route: 'PATCH /api/admin/chat' },
     ];
     for (const who of ['ceo', 'dir', 'gest', 'func']) {
       for (const r of routes) expect((await call(who, r.method, r.url, r.body)).status, `${who} ${r.method} ${r.url}`).toBe(403);
@@ -369,6 +372,8 @@ describe('permissões em massa (frente 2)', () => {
       'GET /seguir/sair', 'POST /seguir/sair',
       // item 72 (substituição em férias): cobertas em substituicao.test.ts
       'GET /api/substitution', 'POST /api/substitution', 'POST /api/substitution/end',
+      // item 134 (chat Fale com o SyncTasks): só a própria pessoa, com as regras do app; cobertas em chat.test.ts
+      'GET /api/chat', 'POST /api/chat', 'GET /api/admin/chat', 'PATCH /api/admin/chat',
       // item 119 (avisos no aparelho): só os aparelhos da própria pessoa; cobertas em avisos-aparelho.test.ts
       'GET /api/push', 'POST /api/push/subscribe', 'POST /api/push/unsubscribe',
       // públicas por natureza

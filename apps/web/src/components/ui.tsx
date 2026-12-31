@@ -133,7 +133,7 @@ export function Dialog({ title, onClose, onOutside, children, footer, wide, labe
 }
 
 /* ---------- menu simples ---------- */
-export function Menu({ label, items }: { label: string; items: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; separator?: boolean }[] }) {
+export function Menu({ label, items, guia }: { label: string; guia?: string; items: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; separator?: boolean }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -145,7 +145,7 @@ export function Menu({ label, items }: { label: string; items: { label: string; 
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
   return (
-    <div className="menu" ref={ref}>
+    <div className="menu" ref={ref} data-guia={guia}>
       <button className="b ghost icon sm" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon name="dots" />
       </button>

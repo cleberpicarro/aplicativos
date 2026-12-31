@@ -12,6 +12,7 @@ const SECTIONS: [string, string][] = [
   ['trello', 'Exportar e importar (JSON)'],
   ['capturar', 'Capturar da web'],
   ['assistente', 'Claude e outros assistentes'],
+  ['chat', 'Fale com o SyncTasks (chat)'],
   ['entrada', 'Caixa de entrada'],
   ['delegar', 'Delegar'],
   ['acompanhar', 'Tarefas delegadas'],
@@ -198,6 +199,15 @@ export function HelpPage({ isAdmin, onLegend, onKeys }: { isAdmin: boolean; onLe
         <h3>Desligar</h3>
         <p>Em <b>Meus dados</b>, na lista de assistentes ligados, clique em <b>Desligar</b>. O acesso para na hora. Pessoa desativada também perde o acesso.</p>
         <p>Outros assistentes que usam o mesmo padrão (MCP), como o Gemini CLI, podem se ligar do mesmo jeito; a tela <b>Permitir</b> mostra o nome e o endereço de quem está pedindo.</p>
+      </Sec>
+
+      <Sec id="chat" title="Fale com o SyncTasks (chat)">
+        <p>Para quem está liberado, o botão de balão no topo, ao lado da busca, abre um chat para tirar dúvidas sobre o app e sobre as suas tarefas: o que vence hoje, o que está atrasado, o que espera o seu ciente, como delegar. Gestores também perguntam sobre as tarefas da equipe. Tarefas privadas de outras pessoas nunca aparecem.</p>
+        <ul>
+          <li>Escreva a pergunta e tecle Enter, ou use <b>Falar</b> (no Chrome e no Edge) e <b>Anexar print</b> (ou cole um print com Ctrl+V).</li>
+          <li>O chat só lê e explica: ele não cria, não muda e não conclui nada. Embaixo da resposta podem aparecer botões que levam à tela certa, abrem a tarefa ou fazem piscar o botão em que você deve clicar.</li>
+          <li><b>Nova conversa</b> começa do zero. A conversa não fica guardada e some ao recarregar a página. Há um limite de perguntas por dia, mostrado ao lado do Enviar.</li>
+        </ul>
       </Sec>
 
       <Sec id="entrada" title="Caixa de entrada">

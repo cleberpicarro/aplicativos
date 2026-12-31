@@ -21,6 +21,8 @@ process.env.DATABASE_URL = url;
 process.env.SEED_DEMO = 'true';
 // Item 132: o bloco “Tarefas parecidas” aparece para a Renata (sem chave da Anthropic, só avisa que falta ligar).
 process.env.TAREFAS_PARECIDAS_EMAILS ??= 'renata@nerus.com.br';
+// Item 134: o chat aparece para a Marina; os roteiros trocam a resposta do Claude por uma falsa (page.route).
+process.env.CHAT_EMAILS ??= 'marina@nerus.com.br';
 delete process.env.ANTHROPIC_API_KEY;
 process.env.PORT = process.env.E2E_PORT ?? '3100';
 process.env.HOST = '127.0.0.1';

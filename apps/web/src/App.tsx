@@ -8,6 +8,7 @@ import { Icon, type IconName } from './components/Icons';
 import { CardModal } from './components/CardModal';
 import { SubstitutionBox } from './components/Substitution';
 import { PushBox } from './components/PushBox';
+import { ChatButton, ChatPanel } from './components/ChatPanel';
 import { useAction } from './components/dialogs';
 import { BoardsPage, rememberedBoard } from './pages/Boards';
 import { InboxPage } from './pages/Inbox';
@@ -54,6 +55,12 @@ export function App() {
   if (route.path === '/conectar') return <ConnectPage params={route.params} />;
   return <Shell />;
 }
+
+/** Item 134: nomes que o chat usa para mostrar onde clicar (data-guia). */
+const GUIA_MENU: Record<string, string> = {
+  '/quadros': 'menu-tarefas', '/entrada': 'menu-entrada', '/arquivadas': 'menu-arquivadas', '/delegadas': 'menu-delegadas',
+  '/avisos': 'menu-avisos', '/pessoas': 'menu-pessoas', '/configuracoes': 'menu-configuracoes',
+};
 
 const PAGES: Record<string, { title: string }> = {
   '/quadros': { title: 'Tarefas' },
@@ -105,6 +112,8 @@ function Shell() {
   const [legend, setLegend] = useState(false);
   const [myData, setMyData] = useState(false);
   const [keysHelp, setKeysHelp] = useState(false);
+  // Item 134: chat “Fale com o SyncTasks” (nunca no modo substituto).
+  const [chatOpen, setChatOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => stored('synctasks.side', ['open', 'closed'] as const, 'open') === 'closed');
   const lastPage = useRef('/quadros');
 
@@ -151,6 +160,7 @@ function Shell() {
   useEffect(() => { applyHighlight(hlLate, hlToday); }, [hlLate, hlToday]);
 
   const hasReports = me.directReports.length > 0;
+  const showChat = !!me.chat && !me.substitution.acting;
   // Item 72: agindo como a pessoa substituída (seletor do topo). Dados pessoais, avisos e administração ficam de fora.
   const acting = me.substitution.acting;
   // Item 58: todo mundo da hierarquia abre nas próprias tarefas.
@@ -215,9 +225,9 @@ function Shell() {
   };
 
   return (
-    <div className={`app${collapsed ? ' collapsed' : ''}${menu ? ' menu-open' : ''}`}>
+    <div className={`app${collapsed ? ' collapsed' : ''}${menu ? ' menu-open' : ''}${chatOpen && showChat ? ' chat-open' : ''}`}>
       <aside className="side">
-        <button className="hb" onClick={openMenu} aria-label={waiting ? `Abrir menu (${waiting} esperando por você)` : 'Abrir menu'} aria-expanded={menu} aria-controls="menu">
+        <button className="hb" data-guia="menu" onClick={openMenu} aria-label={waiting ? `Abrir menu (${waiting} esperando por você)` : 'Abrir menu'} aria-expanded={menu} aria-controls="menu">
           <Icon name="menu" />{!!waiting && <span className="dot">{waiting > 99 ? '99+' : waiting}</span>}
         </button>
         <button className="brand" onClick={toggleSide} title={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!collapsed} aria-label={`SyncTasks: ${collapsed ? 'expandir' : 'recolher'} menu`}><img src="/icon.svg" alt="" /><span>SyncTasks</span></button>
@@ -238,7 +248,7 @@ function Shell() {
           )}
           <nav className="nav" aria-label="Principal">
             {nav.filter((n) => n.show).map((n) => (
-              <a key={n.path} href={`#${n.path}`} aria-current={page === n.path ? 'page' : undefined} title={collapsed ? n.label : undefined}
+              <a key={n.path} href={`#${n.path}`} data-guia={GUIA_MENU[n.path]} aria-current={page === n.path ? 'page' : undefined} title={collapsed ? n.label : undefined}
                 onClick={menu ? (e) => { e.preventDefault(); setMenu(false); window.location.replace(`#${n.path}`); } : undefined}>
                 <span className="ico"><Icon name={n.icon} /></span>
                 <span>{n.label}</span>
@@ -247,10 +257,10 @@ function Shell() {
             ))}
           </nav>
           <div className="foot">
-            <button onClick={() => closeMenu(() => go('/ajuda'))} title="Ajuda, legenda dos ícones e atalhos" aria-current={page === '/ajuda' ? 'page' : undefined}>
+            <button data-guia="ajuda" onClick={() => closeMenu(() => go('/ajuda'))} title="Ajuda, legenda dos ícones e atalhos" aria-current={page === '/ajuda' ? 'page' : undefined}>
               <span className="ico"><Icon name="book" /></span><span className="lbl">Ajuda</span>
             </button>
-            {!acting && <button className="my-data" onClick={() => closeMenu(() => setMyData(true))} title="Meus dados"><span className="ico"><Icon name="self" /></span><span className="lbl">Meus dados</span></button>}
+            {!acting && <button className="my-data" data-guia="meus-dados" onClick={() => closeMenu(() => setMyData(true))} title="Meus dados"><span className="ico"><Icon name="self" /></span><span className="lbl">Meus dados</span></button>}
             <button className="collapse" onClick={toggleSide} title={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!collapsed}>
               <span className="ico"><Icon name={collapsed ? 'sideOpen' : 'sideClose'} /></span><span className="lbl">Recolher menu</span>
             </button>
@@ -265,12 +275,13 @@ function Shell() {
             {(acting || me.substitution.covering.length > 0) && <ActingPicker />}
             {page === '/quadros' && wide && <span className="filter-slot" ref={setFilterSlot} />}
             {page === '/quadros' && (
-              <span className="view-switch" role="group" aria-label="Ver as tarefas em">
+              <span className="view-switch" data-guia="quadro-tabela" role="group" aria-label="Ver as tarefas em">
                 <button aria-pressed={view === 'quadro'} onClick={() => setView('quadro')} title="Quadros (kanban)" aria-label="Ver em quadros"><Icon name="board" />Quadro</button>
                 <button aria-pressed={view === 'tabela'} onClick={() => setView('tabela')} title="Todas as tarefas numa tabela, com filtros" aria-label="Ver em tabela"><Icon name="table" />Tabela</button>
               </span>
             )}
             {me.user.inHierarchy && <SearchBox compact={!wide} />}
+            {showChat && <ChatButton open={chatOpen} onToggle={() => setChatOpen((o) => !o)} />}
             {/* U5 e U2 da revisão geral: o tamanho do texto foi para Meus dados; no celular, o tema também. */}
             {wide && <button className="b icon" onClick={theme.next} title={`${theme.current.label}. Clique para trocar.`} aria-label={`${theme.current.label}. Clique para trocar.`}>
               <Icon name={theme.current.icon} />
@@ -291,6 +302,7 @@ function Shell() {
       {legend && <LegendDialog onClose={() => setLegend(false)} />}
       {myData && <MyDataDialog onClose={() => setMyData(false)} font={font} theme={theme} />}
       {keysHelp && <ShortcutsDialog onClose={() => setKeysHelp(false)} />}
+      {showChat && <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />}
       <ArrivalBalloon />
     </div>
   );
@@ -406,10 +418,10 @@ function SearchBox({ compact = false }: { compact?: boolean }) {
   };
   const items = res.data ? (res.data.byCode ? [res.data.byCode] : res.data.results) : [];
   if (compact && !expanded && !q) {
-    return <button className="b icon search-btn" aria-label="Buscar" title="Buscar tarefa ou número" onClick={() => setExpanded(true)}><Icon name="search" /></button>;
+    return <button data-guia="busca" className="b icon search-btn" aria-label="Buscar" title="Buscar tarefa ou número" onClick={() => setExpanded(true)}><Icon name="search" /></button>;
   }
   return (
-    <div className={`search${compact ? ' open' : ''}`} ref={ref}>
+    <div className={`search${compact ? ' open' : ''}`} data-guia="busca" ref={ref}>
       <form onSubmit={submit} role="search">
         <input className="input" type="search" placeholder="Buscar tarefa ou número" aria-label="Buscar tarefa ou número" value={q} autoFocus={compact}
           onBlur={() => { if (compact && !q) window.setTimeout(() => setExpanded(false), 150); }}

@@ -6,6 +6,7 @@ import { highlight } from './admin.js';
 import { cardIdByCode, loadCard, parseCode, parseNum, selectCards } from './cards.js';
 import { badRequest } from '../lib/errors.js';
 import { canUse as canUseSimilar } from './similar.js';
+import { canUse as canUseChat } from './chat.js';
 
 /** Item 24: cores de fundo da área de trabalho. Os tons de cada uma, nos dois temas, ficam no front-end (.ws-*). */
 export const WORKSPACE_COLORS = ['cinza-azulado', 'azul', 'verde-agua', 'verde', 'areia', 'lilas', 'rosa'] as const;
@@ -73,6 +74,8 @@ export async function me(db: Db, actor: Actor) {
     highlight: await highlight(db),
     /** Item 132: bloco “Tarefas parecidas” em Configurações (teste, só quem está na lista). */
     similar: canUseSimilar(actor),
+    /** Item 134: botão “Fale com o SyncTasks” no topo. */
+    chat: await canUseChat(db, actor),
     today: counts.today,
   };
 }

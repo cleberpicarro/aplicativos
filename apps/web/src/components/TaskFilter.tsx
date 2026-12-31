@@ -87,7 +87,7 @@ export function FilterBar({ f, onBoard = false, top, children }: { f: TaskFilter
   const showByMe = me.directReports.length > 0 || quick.byMe;
   const picker = (
     <div className="menu">
-      <button className={`b fsel${f.hasConds ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={picking} onClick={() => setPicking((p) => !p)}>
+      <button data-guia="filtro" className={`b fsel${f.hasConds ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={picking} onClick={() => setPicking((p) => !p)}>
         <Icon name="filter" /> Filtro: {cur.name} <Icon name="car" />
       </button>
       {picking && (
