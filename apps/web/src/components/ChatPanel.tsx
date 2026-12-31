@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, get } from '../lib/api';
 import { go } from '../lib/router';
@@ -129,12 +129,79 @@ function useSpeech(onText: (t: string, final: boolean) => void) {
   return { on, toggle };
 }
 
+/**
+ * Item 135: botão azul com texto, ao lado do título. Quando a barra do topo não tem espaço para o texto
+ * (notebook, Tabela com muitos botões), fica só a bolinha azul, sem quebrar a barra em duas linhas.
+ */
 export function ChatButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  /** Largura do botão em cada jeito, medida quando ele aparece assim (o curto começa estimado). */
+  const widths = useRef<Record<'full' | 'short' | 'small', number>>({ full: 0, short: 0, small: 0 });
+  const [mode, setMode] = useState<'full' | 'short' | 'small'>('full');
+  useLayoutEffect(() => {
+    const btn = ref.current;
+    const bar = btn?.closest<HTMLElement>('.topbar');
+    if (!btn || !bar) return;
+    const fit = () => {
+      const now = btn.classList.contains('small') ? 'small' : btn.classList.contains('short') ? 'short' : 'full';
+      widths.current[now] = btn.offsetWidth;
+      const w = widths.current;
+      if (!w.full) return;
+      const h1 = bar.querySelector('h1');
+      const tools = bar.querySelector<HTMLElement>('.tools');
+      const rest = (h1?.scrollWidth ?? 0) + (tools?.offsetWidth ?? 0) + 16 + 12 + 8; // espaços entre os grupos + folga
+      const room = bar.clientWidth - rest;
+      setMode(w.full <= room ? 'full' : (w.short || w.full * 0.55) <= room ? 'short' : 'small');
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(bar);
+    ro.observe(btn);
+    const tools = bar.querySelector('.tools');
+    if (tools) ro.observe(tools);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <button className={`b icon chat-btn${open ? ' on' : ''}`} aria-label="Fale com o SyncTasks" onClick={onToggle} aria-expanded={open} aria-controls="chat"
-      title="Fale com o SyncTasks: tire dúvidas sobre o app e as suas tarefas">
-      <Icon name="comment" />
+    <button ref={ref} className={`chat-btn${mode === 'full' ? '' : ` ${mode}`}${open ? ' on' : ''}`} aria-label="Pergunte ao SyncTasks (Fale com o SyncTasks)" onClick={onToggle}
+      aria-expanded={open} aria-controls="chat" title="Fale com o SyncTasks: tire dúvidas sobre o app e as suas tarefas" data-guia="chat">
+      <Icon name="comment" /><span className="chat-btn-txt">{mode === 'short' ? 'Pergunte' : 'Pergunte ao SyncTasks'}</span>
     </button>
+  );
+}
+
+const INTRO_KEY = 'synctasks.chatIntro';
+function introSeen() {
+  try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return true; }
+}
+
+/** Item 135: balão "Novidade" apontando para o botão, só até a pessoa clicar em Entendi ou abrir o chat (vale por navegador). */
+export function ChatIntro({ open }: { open: boolean }) {
+  const [seen, setSeen] = useState(introSeen);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const done = () => {
+    try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* sem armazenamento: some só nesta visita */ }
+    setSeen(true);
+  };
+  useEffect(() => { if (open && !seen) done(); }, [open, seen]);
+  useEffect(() => {
+    if (seen) return;
+    const place = () => {
+      const b = document.querySelector<HTMLElement>('.chat-btn');
+      const r = b?.getBoundingClientRect();
+      setPos(r && r.width ? { top: r.bottom + 10, left: Math.max(8, r.left - 8) } : null);
+    };
+    place();
+    const t = setTimeout(place, 300);
+    window.addEventListener('resize', place);
+    return () => { clearTimeout(t); window.removeEventListener('resize', place); };
+  }, [seen]);
+  if (seen || open || !pos) return null;
+  return (
+    <div className="chat-intro" role="dialog" aria-label="Novidade: Fale com o SyncTasks" style={{ top: pos.top, left: pos.left }}>
+      <b>Novidade: Fale com o SyncTasks</b>
+      <p>Tire dúvidas de como usar o app, pergunte o que vence hoje ou cole um print. Ele mostra onde clicar.</p>
+      <div className="chat-intro-row"><button className="b" onClick={done}>Entendi</button></div>
+    </div>
   );
 }
 

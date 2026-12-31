@@ -30,6 +30,8 @@ export const test = base.extend<{ vigiar: void }>({
 export { expect };
 
 export async function entrar(page: Page, quem: Pessoa) {
+  // Item 135: o balão de Novidade do chat cobriria botões do topo nos outros roteiros (o chat.spec testa ele à parte).
+  await page.addInitScript(() => { try { localStorage.setItem('synctasks.chatIntro', '1'); } catch { /* */ } });
   await page.goto('/');
   await page.getByLabel('E-mail').fill(EQUIPE[quem]);
   await page.getByLabel('Senha', { exact: true }).fill(SENHA);

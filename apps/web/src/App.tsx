@@ -8,7 +8,7 @@ import { Icon, type IconName } from './components/Icons';
 import { CardModal } from './components/CardModal';
 import { SubstitutionBox } from './components/Substitution';
 import { PushBox } from './components/PushBox';
-import { ChatButton, ChatPanel } from './components/ChatPanel';
+import { ChatButton, ChatIntro, ChatPanel } from './components/ChatPanel';
 import { useAction } from './components/dialogs';
 import { BoardsPage, rememberedBoard } from './pages/Boards';
 import { InboxPage } from './pages/Inbox';
@@ -270,7 +270,11 @@ function Shell() {
       </aside>
       <main className={me.prefs.workspaceBg ? `ws ws-${me.prefs.workspaceBg}` : undefined}>
         <div className="topbar">
-          <h1>{PAGES[page]?.title}</h1>
+          {/* Item 135: o botão do chat fica ao lado do título, à vista; assim ele não empurra Quadro/Tabela. */}
+          <div className="topbar-l">
+            <h1>{PAGES[page]?.title}</h1>
+            {showChat && <ChatButton open={chatOpen} onToggle={() => setChatOpen((o) => !o)} />}
+          </div>
           <div className="tools">
             {(acting || me.substitution.covering.length > 0) && <ActingPicker />}
             {page === '/quadros' && wide && <span className="filter-slot" ref={setFilterSlot} />}
@@ -281,7 +285,6 @@ function Shell() {
               </span>
             )}
             {me.user.inHierarchy && <SearchBox compact={!wide} />}
-            {showChat && <ChatButton open={chatOpen} onToggle={() => setChatOpen((o) => !o)} />}
             {/* U5 e U2 da revisão geral: o tamanho do texto foi para Meus dados; no celular, o tema também. */}
             {wide && <button className="b icon" onClick={theme.next} title={`${theme.current.label}. Clique para trocar.`} aria-label={`${theme.current.label}. Clique para trocar.`}>
               <Icon name={theme.current.icon} />
@@ -303,6 +306,7 @@ function Shell() {
       {myData && <MyDataDialog onClose={() => setMyData(false)} font={font} theme={theme} />}
       {keysHelp && <ShortcutsDialog onClose={() => setKeysHelp(false)} />}
       {showChat && <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />}
+      {showChat && <ChatIntro open={chatOpen} />}
       <ArrivalBalloon />
     </div>
   );
