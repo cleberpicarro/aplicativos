@@ -1003,3 +1003,14 @@ Pedido do Cleber (31/12), depois de usar o chat: “ficou muito escondido. Suges
 ### Como ficou (chat mais à vista)
 
 135. O botão fica **ao lado do título da tela** (e não à direita, como no print): à direita ele empurrava Quadro/Tabela para outro lugar e quebrava a barra do topo em duas linhas no notebook (regra do item 64: Quadro/Tabela não sai do lugar). Ele mede o espaço livre da barra: com espaço, mostra **Pergunte ao SyncTasks**; com menos espaço, **Pergunte**; sem espaço (celular, Tabela no notebook), só a bolinha azul. O balão de Novidade é lembrado no navegador (`localStorage` `synctasks.chatIntro`): quem trocar de computador vê de novo uma vez. Nos roteiros de tela, o `entrar()` marca o balão como visto, para ele não cobrir botões do topo; `chat.spec.ts` testa o balão à parte. **Revisão de código (31/12):** (1) o balão ficava por cima da tarefa aberta e das outras janelas: agora fica abaixo delas; (2) o balão não acompanhava o botão quando o título mudava ou a página rolava, e passava da borda no celular: agora ele fica preso ao botão e cabe na tela; (3) ao trocar de tela, o botão podia manter o texto comprido e quebrar a barra: agora mede de novo a cada tela.
+
+## Balão do chat até marcar a caixa (anotado)
+
+Pedido do Cleber (02/01/2027): “deixe o ‘Pergunte ao SyncTasks’ ligado. Tem que que a pessoa clique um checkbox no diálogo.” Opções enviadas: balão até marcar a caixa (recomendada), chat para todos com aceite, ou as duas. Ele escolheu **balão até marcar a caixa**.
+
+| # | Ponto | Tela | Status |
+|---|---|---|---|
+| 136 | **Balão de Novidade fica até a pessoa marcar a caixa.** O balão “Novidade: Fale com o SyncTasks” volta a cada entrada no app (e a cada recarregar) até a pessoa marcar **Não mostrar de novo** e clicar em **Entendi**. Entendi sem marcar só esconde até a próxima entrada. Abrir o chat também não faz ele sumir de vez. | Topo | Anotado |
+
+**Proposta:** no balão, uma caixa “Não mostrar de novo” acima do Entendi. Só com ela marcada o navegador guarda `synctasks.chatIntro`. **Recomendação:** guardar no navegador, como hoje (sem mudar o banco); quem trocar de computador vê de novo até marcar lá também.
+
